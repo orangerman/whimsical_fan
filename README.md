@@ -1,0 +1,100 @@
+# Personal Board
+
+画布和撤销记录存在当前标签页的内存里。**刷新或关闭标签页会清空这块画布**。每个标签页有独立的 MCP 会话。绘制和图标搜索在本机完成，服务只监听本机回环地址。
+
+## 启动
+
+已构建的项目在根目录运行 `npm start`，然后打开 [本地画布](http://127.0.0.1:4173/)。右上角的星光按钮显示 MCP 连接状态、地址和当前会话 ID。
+
+首次安装需要 Node.js 22.18 或更高版本及 npm。安装后可以离线使用。
+
+```sh
+npm ci
+npm run build
+npm start
+```
+
+开发时运行 `npm run dev`，回归测试运行 `npm test`。需要更换端口时可用 `BOARD_PORT=5180 npm start`，客户端也要使用相同端口。
+
+## AE 接入
+
+支持 Streamable HTTP 的 MCP 客户端可以直接添加 `http://127.0.0.1:4173/mcp`。下方是使用 `mcpServers` 格式的配置示例。
+
+```json
+{
+  "mcpServers": {
+    "board": {
+      "url": "http://127.0.0.1:4173/mcp"
+    }
+  }
+}
+```
+
+使用 stdio 的客户端采用以下配置，把示例目录换成项目的绝对路径。保留上面的本地服务和画布标签页，stdio 进程将操作转给同一个本地服务。
+
+```json
+{
+  "mcpServers": {
+    "board": {
+      "command": "node",
+      "args": ["/path/to/whimsical_fan/server.mjs", "--stdio"]
+    }
+  }
+}
+```
+
+给 AE 的指令示例
+
+> 先用 list_boards 找到当前画布，再用 get_board 读取已有对象。在现有内容下方用 draw_diagram 画一个“提交 → 审核 → 通过或退回”的流程图，给两条分支标上结果。用 snapshot 检查文字和连线有无重叠，必要时调整。
+
+调用 `draw_diagram` 的参数示例
+
+```json
+{
+  "layout": "LR",
+  "nodes": [
+    { "id": "submit", "type": "pill", "text": "提交" },
+    { "id": "review", "type": "diamond", "text": "审核通过？" },
+    { "id": "accept", "type": "rectangle", "text": "发布", "stroke": "#49c5b6" },
+    { "id": "revise", "type": "rectangle", "text": "修改", "stroke": "#ff995d" }
+  ],
+  "edges": [
+    { "from": "submit", "to": "review" },
+    { "from": "review", "to": "accept", "text": "是" },
+    { "from": "review", "to": "revise", "text": "否" }
+  ]
+}
+```
+
+| 操作 | MCP 工具 |
+| --- | --- |
+| 查看会话、选择区、视口和对象 | `list_boards`、`get_board` |
+| 创建图及对象、添加连线 | `draw_diagram`、`create_items`、`connect` |
+| 编辑、删除和批量事务 | `update_items`、`delete_items`、`batch_edit` |
+| 布局、分组、图层、选中、缩放 | `arrange`、`set_view` |
+| 撤销或重做 | `history` |
+| 生成 PNG、查本地图标 | `snapshot`、`search_icons` |
+| Mermaid 转换 | `import_mermaid`、`export_mermaid` |
+
+- 默认目标是最近聚焦的画布。打开多块画布时，把 `list_boards` 返回的 `session` 传给后续调用。重新打开画布或重启服务后重新查询会话。
+- `get_board` 支持 `ids`、`query` 和 `compact`。写操作可传当前 `revision`，版本冲突时先重读。拖动中或文本尚在编辑时，结束当前操作再重试写入。
+- 对象坐标 `x`、`y` 指画布中的左上角，尺寸为 `w`、`h`。节点 ID 在同一画布中唯一。连线可绑定 ID、坐标或 `{"id":"table1","cell":[0,1],"side":"right"}`，表格行列从 0 开始。
+- `batch_edit` 按 `items`、`edges`、`updates`、`remove` 的顺序执行，一组修改可一次撤销。网页和 MCP 共用最近 150 步编辑历史。
+- Mermaid 导入生成可编辑图元。复杂嵌套、特殊样式和布局可能有差异。导出以流程图或时序图表达对象关系。PNG 预览的长边上限为 4096 像素。
+
+## 常用操作
+
+| 场景 | 操作 |
+| --- | --- |
+| 搜索命令、查找对象 | `⌘ K` 或 `/`、`⌘ F` |
+| 平移和缩放 | 空格拖动，触控板双指移动或捏合，`⌘` 加滚轮 |
+| 适配内容、适配选区、原始大小 | 图表模式下按 `1`、`2`、`0` |
+| 矩形、菱形、连线、便签、文本、表格 | `R`、`D`、`C`、`N`、`T`、`E` |
+| 快速添加 | 点击对象边缘蓝点，或 `⌥` 加方向键。拖动蓝点可连接其他对象 |
+| 脑图 | `M` 创建，`Tab` 加子节点，`Enter` 加同级，拖到其他节点上换父级 |
+| 线框、卡片 | `W` 切换线框，`⇧ C` 进入卡片模式，左上角切回图表 |
+| 画笔 | `H` 画笔，`⇧ H` 荧光笔，绘图工具内 `E` 橡皮擦、`S` 套索 |
+| 组件 | `⌘ ⌥ K` 创建，`⌘ D` 生成实例，点击紫色名称改名或返回主组件 |
+| 表格 | 双击单元格编辑，`Tab` 换格，按住 `⇧` 扩选。拖动边缘加号增减多行或多列 |
+| 演示 | 选中对象后从更多菜单选择 Wrap in section，右上角 Present 调整顺序、跳过或播放 |
+| 导入 | 粘贴 Markdown、网页表格、CSV、TSV、Mermaid 或带语言名的代码围栏。拖放本地媒体到画布 |

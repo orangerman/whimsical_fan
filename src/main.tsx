@@ -1,0 +1,305 @@
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type CSSProperties } from 'react'
+import { createRoot } from 'react-dom/client'
+import '@fontsource/barlow/latin-500.css'
+import '@fontsource/barlow/latin-600.css'
+import '@fontsource/barlow/latin-700.css'
+import './style.css'
+import './canvas.css'
+import { board as b } from './board.ts'
+import { accent } from './catalog.ts'
+import { bindKeys, importFiles } from './commands.ts'
+import { openBridge } from './bridge.ts'
+import { commitEditor, Editor } from './editor.tsx'
+import { cancelDrag, clearGhost, doubleClick, down, held, hit, move, overlay, up } from './gesture.ts'
+import { Artwork } from './nodes.tsx'
+import { Feedback, FloatBar, Handles } from './Selection.tsx'
+import { Footer, Header, Minimap, Panels, Presentation, Sidebar, Toolbar, useTimer } from './Chrome.tsx'
+import { itemBox } from './geometry.ts'
+import { bounds, intersects } from './types.ts'
+
+function Stage() {
+  const ref = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLTextAreaElement>(null)
+  // A real input lets the canvas receive composing text before an editor exists.
+  useLayoutEffect(() => {
+    if (b.presentation >= 0) input.current?.blur()
+    else if (
+      !b.panel &&
+      !b.menu &&
+      !b.edit &&
+      !b.palette &&
+      !b.renaming &&
+      document.activeElement === document.body
+    )
+      input.current?.focus({ preventScroll: true })
+  })
+  function insert(value: string) {
+    if (!value || b.busy || b.edit || b.presentation >= 0) return
+    if (b.current) b.startEdit(b.current, { initial: value })
+    else {
+      const item = b.make('text', b.snap(b.world(b.middle)))
+      b.add(item, false)
+      b.startEdit(item, { initial: value })
+    }
+  }
+  const { x, y, z } = b.view
+  const step = 12 * z * (z < 0.16 ? 8 : z < 0.3 ? 4 : z < 0.6 ? 2 : 1)
+  const showing = b.presentation >= 0
+  const slide = showing ? b.presentingSlides[b.presentation] : undefined
+  useLayoutEffect(() => {
+    const el = ref.current!
+    const resize = () => {
+      b.width = el.clientWidth
+      b.height = el.clientHeight
+      if (b.presentation >= 0) b.present(b.presentation)
+      b.render()
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(el)
+    function wheel(e: WheelEvent) {
+      e.preventDefault()
+      const rect = el.getBoundingClientRect()
+      if (e.ctrlKey || e.metaKey || held.zoom) {
+        b.zoom(b.view.z * Math.exp(-e.deltaY * (e.ctrlKey ? 0.009 : 0.002)), {
+          x: e.clientX - rect.left,
+          y: e.clientY - rect.top,
+        })
+      } else {
+        b.view = {
+          x: b.view.x - e.deltaX - (e.shiftKey ? e.deltaY : 0),
+          y: b.view.y - (e.shiftKey ? 0 : e.deltaY),
+          z: b.view.z,
+        }
+        b.render()
+      }
+    }
+    el.addEventListener('wheel', wheel, { passive: false })
+    return () => {
+      observer.disconnect()
+      el.removeEventListener('wheel', wheel)
+    }
+  }, [])
+  // Cache the visible artwork between tile crossings while panning.
+  const tile = 384
+  const left = Math.floor(-x / z / tile) - 1,
+    top = Math.floor(-y / z / tile) - 1
+  const right = Math.ceil((b.width - x) / z / tile) + 1,
+    bottom = Math.ceil((b.height - y) / z / tile) + 1
+  const visible = useMemo(
+    () => ({ x: left * tile, y: top * tile, w: (right - left) * tile, h: (bottom - top) * tile }),
+    [left, top, right, bottom],
+  )
+  const items = b.shown
+  const index = b.index
+  const nodes = useMemo(
+    () =>
+      items.length > 200
+        ? items.filter((item) => {
+            if (item.type === 'mind' && item.parent)
+              return intersects(visible, bounds([item, index.get(item.parent)!]))
+            return intersects(visible, itemBox(item, index))
+          })
+        : items,
+    [items, index, visible],
+  )
+  const artwork = useMemo(
+    () => <Artwork items={nodes} all={b.items} interactive />,
+    [nodes, b.items, b.selection, b.light, b.edit, b.cell, b.rangeEnd],
+  )
+  const cursor =
+    overlay.drag?.action === 'pan'
+      ? 'grabbing'
+      : held.space || b.tool === 'pan'
+        ? 'grab'
+        : held.zoom || b.tool === 'zoom'
+          ? 'zoom-in'
+          : b.tool === 'select'
+            ? 'default'
+            : b.tool === 'text'
+              ? 'text'
+              : 'crosshair'
+  const clip = slide
+    ? 'inset(' +
+      (y + slide.y * z) +
+      'px ' +
+      (b.width - x - (slide.x + slide.w) * z) +
+      'px ' +
+      (b.height - y - (slide.y + slide.h) * z) +
+      'px ' +
+      (x + slide.x * z) +
+      'px)'
+    : undefined
+  const dotStyle: CSSProperties = {
+    clipPath: clip,
+    backgroundSize: step + 'px ' + step + 'px',
+    backgroundPosition: x - step / 2 + 'px ' + (y - step / 2) + 'px',
+    cursor,
+  }
+  return (
+    <div
+      className={'stage ' + (b.showGrid && !showing ? 'dotted ' : '') + b.mode}
+      ref={ref}
+      style={dotStyle}
+      role="application"
+      aria-label="Board canvas"
+      onClick={(e) => {
+        if ((e.target as Element).closest('a')) e.preventDefault()
+      }}
+      onPointerDown={(e) => {
+        if (b.presentation < 0 && !(e.target as Element).closest('.editor,video,.no-drag'))
+          input.current?.focus({ preventScroll: true })
+        down(e)
+      }}
+      onPointerMove={move}
+      onPointerUp={up}
+      onPointerCancel={() => cancelDrag()}
+      onPointerLeave={clearGhost}
+      onDoubleClick={doubleClick}
+      onContextMenu={(e) => {
+        if ((e.target as HTMLElement).closest('.editor')) return
+        e.preventDefault()
+        if (showing) return
+        commitEditor()
+        const i = hit(e.target as HTMLElement)
+        if (i && !b.selection.includes(i.id)) b.selectItem(i)
+        b.close()
+        const rect = e.currentTarget.getBoundingClientRect()
+        b.menu = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+        b.render()
+      }}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => {
+        e.preventDefault()
+        const rect = e.currentTarget.getBoundingClientRect()
+        if (showing) return
+        void importFiles([...e.dataTransfer.files], b.world({ x: e.clientX - rect.left, y: e.clientY - rect.top }))
+      }}
+    >
+      <textarea
+        className="canvas-input"
+        ref={input}
+        tabIndex={-1}
+        aria-label="Canvas keyboard input"
+        spellCheck={false}
+        autoComplete="off"
+        onInput={(e) => {
+          if ((e.nativeEvent as InputEvent).isComposing) return
+          insert(e.currentTarget.value)
+          e.currentTarget.value = ''
+        }}
+        onCompositionEnd={(e) => {
+          insert(e.data)
+          e.currentTarget.value = ''
+        }}
+      />
+      <div className="world" style={{ transform: `translate(${x}px,${y}px) scale(${z})` }}>
+        {artwork}
+        {b.edit && b.index.has(b.edit.id) && (
+          <Editor
+            key={b.edit.id + ':' + b.edit.cell + ':' + b.edit.label}
+            edit={b.edit}
+            item={b.index.get(b.edit.id)!}
+          />
+        )}
+      </div>
+      <Feedback />
+      <Handles visible={visible} />
+    </div>
+  )
+}
+function App() {
+  useSyncExternalStore(b.subscribe, b.snapshot)
+  useTimer()
+  const showing = b.presentation >= 0
+  useEffect(() => {
+    document.title = b.scene.name + ' · Board'
+  }, [b.scene.name])
+  useEffect(() => {
+    function close(e: KeyboardEvent) {
+      if (e.key === 'Escape' && (e.target as HTMLElement).closest('input,textarea:not(.canvas-input)')) b.close()
+    }
+    window.addEventListener('keydown', close)
+    return () => window.removeEventListener('keydown', close)
+  }, [])
+  return (
+    <div
+      className={'app ' + (b.light ? 'light ' : '') + (showing ? 'presenting' : '')}
+      style={{ '--accent': accent[b.mode] } as CSSProperties}
+    >
+      {!showing && <Header />}
+      <div className="layout">
+        {b.side && !showing && <Sidebar />}
+        <main>
+          <Stage />
+          {showing ? (
+            <Presentation />
+          ) : (
+            <>
+              <Toolbar />
+              <Footer />
+              {b.map && <Minimap />}
+              {!b.panel && <FloatBar key={b.selection.join(',')} />}
+              <Panels />
+            </>
+          )}
+          {b.message && (
+            <div role="status" className="toast">
+              {b.message}
+            </div>
+          )}
+        </main>
+      </div>
+      <div role="tooltip" id="tip" />
+    </div>
+  )
+}
+const lightPreference = matchMedia('(prefers-color-scheme: light)')
+b.light = lightPreference.matches
+lightPreference.addEventListener('change', (e) => {
+  b.light = e.matches
+  b.render()
+})
+const root = createRoot(document.getElementById('root')!)
+root.render(<App />)
+bindKeys()
+openBridge()
+let timeout = 0
+function hideTip() {
+  window.clearTimeout(timeout)
+  const tip = document.getElementById('tip')
+  if (tip) tip.style.display = 'none'
+}
+document.addEventListener('pointerover', (e) => {
+  const el = (e.target as HTMLElement).closest<HTMLElement>('[data-tip]')
+  if (!el || el.contains(e.relatedTarget as Node)) return
+  hideTip()
+  timeout = window.setTimeout(() => {
+    if (!el.isConnected || !el.matches(':hover') || b.busy) return
+    const tip = document.getElementById('tip')!
+    const r = el.getBoundingClientRect()
+    tip.textContent = el.dataset.tip!
+    tip.style.display = 'block'
+    const toolbar = el.closest('.toolbar')
+    const x = toolbar ? r.right + 14 : r.left + r.width / 2 - tip.offsetWidth / 2
+    const y = toolbar
+      ? r.top + r.height / 2 - tip.offsetHeight / 2
+      : r.top > 64
+        ? r.top - tip.offsetHeight - 8
+        : r.bottom + 6
+    tip.style.left = Math.min(innerWidth - tip.offsetWidth - 6, Math.max(6, x)) + 'px'
+    tip.style.top = Math.max(5, y) + 'px'
+  }, 500)
+})
+document.addEventListener('pointerout', (e) => {
+  if (!(e.target as HTMLElement).closest('[data-tip]')?.contains(e.relatedTarget as Node)) hideTip()
+})
+document.addEventListener(
+  'pointerdown',
+  (e) => {
+    hideTip()
+    const el = e.target as HTMLElement
+    if (!el.closest('.editor,.float') && b.edit) commitEditor()
+    if (!el.closest('.toolbar,.stage,.float')) clearGhost()
+  },
+  true,
+)

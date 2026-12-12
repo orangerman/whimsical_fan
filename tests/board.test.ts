@@ -1,0 +1,239 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { Board } from '../src/board.ts'
+import { execute } from '../src/bridge.ts'
+import { connect, copies, create, dropMind, expand, removeItems, visibleItems } from '../src/model.ts'
+import { anchor, endpoints, indexItems, route } from '../src/geometry.ts'
+import { mermaid, toMermaid } from '../src/convert.ts'
+import { parseTable, updateTable } from '../src/table.ts'
+
+const at = { x: 10, y: 10 }
+test('Local edits and MCP transactions share history and reject partial changes', () => {
+  const b = new Board()
+  b.add(create('note', at, { id: 'note' }), false)
+  const result = execute(b, 'draw_diagram', {
+    nodes: [
+      { id: 'a', type: 'rectangle' },
+      { id: 'b', type: 'diamond' },
+    ],
+    edges: [{ from: 'a', to: 'b' }],
+  })
+  assert.equal(b.items.length, 4)
+  assert.ok(b.index.get('a')!.x < b.index.get('b')!.x)
+  const before = b.scene
+  assert.throws(() =>
+    execute(b, 'batch_edit', {
+      items: [{ id: 'tmp', type: 'card' }],
+      updates: [{ id: 'missing', changes: { text: 'bad' } }],
+    }),
+  )
+  assert.equal(b.scene, before)
+  assert.throws(() =>
+    execute(b, 'update_items', { revision: 0, updates: [{ id: 'a', changes: { text: 'bad' } }] }),
+  )
+  assert.throws(() => execute(b, 'batch_edit', { items: [{ id: 'a', type: 'note' }] }))
+  assert.throws(() => execute(b, 'connect', { edges: [{ from: 'a', to: 'missing' }] }))
+  assert.equal(result.revision, b.revision)
+  b.travel()
+  assert.deepEqual(
+    b.items.map((i) => i.id),
+    ['note'],
+  )
+  execute(b, 'history', { action: 'redo' })
+  assert.equal(b.items.length, 4)
+})
+test('Connected copies keep their own endpoints and removals only cascade within their subgraph', () => {
+  const a = create('rectangle', at)
+  const b = create('circle', { x: 500, y: 100 })
+  const link = connect({ ...at, id: a.id }, { ...at, id: b.id })
+  const copy = copies([a, b, link], [a.id, b.id], { x: 12, y: 12 })
+  assert.equal(copy.length, 3)
+  assert.equal(copy[2].a!.id, copy[0].id)
+  assert.deepEqual(endpoints(copy[2], indexItems(copy)).a, anchor(copy[0], 'right'))
+  assert.equal(removeItems([a, b, link, ...copy], [a.id]).length, 4)
+  assert.ok(route(link, indexItems([a, b])).length >= 3)
+})
+test('Resorting and inserting table rows preserve cell styles and connections', () => {
+  const cells = parseTable('|a|b|\n|:-|--:|\n|z|2|\n|d|3|')
+  assert.deepEqual(cells, [
+    ['a', 'b'],
+    ['z', '2'],
+    ['d', '3'],
+  ])
+  assert.deepEqual(parseTable('a,"b,c"\nd,e'), [
+    ['a', 'b,c'],
+    ['d', 'e'],
+  ])
+  const table = create('table', at, { cells, formats: { '1,0': { bold: true } } })
+  const link = connect({ ...at, id: table.id, cell: [1, 0] }, at)
+  const sorted = updateTable([table, link], table, 'row', 'asc', 0, 0)
+  assert.equal(sorted[0].formats!['2,0'].bold, true)
+  assert.deepEqual(sorted[1].a!.cell, [2, 0])
+  const shifted = updateTable(sorted, sorted[0], 'col', 'insert', 0)
+  assert.deepEqual(shifted[1].a!.cell, [2, 1])
+  assert.equal(shifted[0].cells![2][1], 'z')
+})
+test('Mind children collapse, follow ancestors, reject cycles and undo cleanly', () => {
+  const b = new Board()
+  execute(b, 'create_items', {
+    items: [
+      { type: 'mind', id: 'root' },
+      { type: 'mind', parent: 'root', id: 'child' },
+      { type: 'mind', parent: 'child', id: 'leaf' },
+    ],
+  })
+  assert.equal(expand(b.items, ['root']).size, 3)
+  const before = b.scene
+  assert.throws(() => execute(b, 'update_items', { updates: [{ id: 'root', changes: { parent: 'leaf' } }] }))
+  assert.equal(b.scene, before)
+  b.patch({ collapsed: true }, ['child'])
+  assert.equal(visibleItems(b.items).length, 2)
+  b.travel()
+  assert.equal(b.shown.length, 3)
+})
+test('Mermaid flowcharts, labels, sequence messages and stacks become editable objects', () => {
+  const items = mermaid('flowchart LR\nA([Start]) --> B{Valid?}\nB -->|Yes| C[(Database)]', at)
+  assert.deepEqual(
+    items.map((i) => i.type),
+    ['pill', 'diamond', 'cylinder', 'connector', 'connector'],
+  )
+  assert.equal(items.at(-1)?.text, 'Yes')
+  assert.deepEqual(
+    mermaid(toMermaid(items), at).map((i) => i.text),
+    items.map((i) => i.text),
+  )
+  const sequence = mermaid('sequenceDiagram\nA->>B: one\nB-->>A: two', at)
+  const index = indexItems(sequence)
+  assert.ok(endpoints(sequence[2], index).a.y < endpoints(sequence[3], index).a.y)
+  const cards = mermaid('kanban\n  todo[Todo]\n    a[Try it]', at)
+  assert.equal(cards[1].parent, cards[0].id)
+})
+test('Zoom around a fixed pointer keeps its canvas coordinate', () => {
+  const b = new Board()
+  const point = { x: 45, y: 200 }
+  b.zoom(1.75, point)
+  assert.deepEqual(b.world(point), point)
+})
+
+test('Instances follow source edits and preserve local text until reset', () => {
+  const b = new Board()
+  b.add(create('button', at, { id: 'source' }), false)
+  b.component()
+  b.duplicate()
+  const copy = b.current!.id
+  b.patch({ text: 'Local' })
+  b.patch({ text: 'Global', fill: '#dddddd' }, ['source'])
+  assert.equal(b.current!.text, 'Local')
+  assert.equal(b.current!.fill, '#dddddd')
+  b.resetInstances()
+  assert.equal(b.current!.text, 'Global')
+  b.select(['source'])
+  b.delete()
+  assert.equal(b.index.get(copy)!.instance, undefined)
+  b.travel()
+  assert.equal(b.index.get(copy)!.instance, 'source')
+})
+test('Drop moves a complete mind branch, rejects descendant targets and retains links to collapsed roots', () => {
+  const root = create('mind', at),
+    child = create('mind', at, { parent: root.id }),
+    leaf = create('mind', at, { parent: child.id })
+  const second = create('mind', { x: 600, y: 20 })
+  const link = connect({ ...at, id: second.id }, at)
+  const before = [root, child, leaf, second, link]
+  assert.equal(dropMind(before, child.id, leaf.id), before)
+  const after = dropMind(before, child.id, second.id)
+  assert.equal(after.find((i) => i.id === child.id)?.parent, second.id)
+  assert.ok(after.find((i) => i.id === leaf.id)!.x < after.find((i) => i.id === child.id)!.x)
+  assert.deepEqual(
+    visibleItems(after.map((i) => (i.id === second.id ? { ...i, collapsed: true } : i))).map((i) => i.id),
+    [root.id, second.id, link.id],
+  )
+})
+test('Aligned elbows can bend away from the straight line, and self edges have a visible loop', () => {
+  const box = create('rectangle', at)
+  const link = connect({ x: 0, y: 0 }, { x: 400, y: 0 }, { bend: { x: 200, y: 96 } })
+  assert.ok(route(link, new Map()).some((p) => p.y === 96))
+  const end = { ...at, id: box.id }
+  assert.ok(route(connect(end, end), indexItems([box])).some((p) => p.x > box.x + box.w))
+})
+test('Range edits clear just selected cells and undo in one step', () => {
+  const b = new Board()
+  b.add(
+    create('table', at, {
+      cells: [
+        ['1', '2', '3'],
+        ['4', '5', '6'],
+      ],
+    }),
+    false,
+  )
+  b.cell = [1, 2]
+  b.rangeEnd = [0, 1]
+  b.clearCells()
+  assert.deepEqual(b.current!.cells, [
+    ['1', '', ''],
+    ['4', '', ''],
+  ])
+  b.travel()
+  assert.equal(b.current!.cells![1][2], '6')
+  assert.equal(b.range, undefined)
+})
+test('Sequence activations and quoted Mermaid labels survive parsing', () => {
+  const seq = mermaid('sequenceDiagram\nUser->>+App: Request\nApp-->>-User: Reply', at)
+  const actor = seq.find((i) => i.text === 'App')
+  assert.equal(actor?.activations?.length, 1)
+  assert.equal(actor?.activations?.[0].height, 72)
+  assert.equal(seq.filter((n) => n.type === 'sequence').length, 2)
+  const node = create('rectangle', at, { text: 'Message "A"; ready' })
+  assert.equal(mermaid(toMermaid([node]), at)[0].text, node.text)
+})
+test('Table metadata follows reordering, then clears together with an edited range', () => {
+  const board = new Board()
+  const table = create('table', at, {
+    cells: [
+      ['A', 'B'],
+      ['C', 'D'],
+    ],
+    cellHtml: { '0,0': '<b>A</b>' },
+    cellImages: { '0,0': 'blob:preview' },
+  })
+  board.add(table, false)
+  board.commit(updateTable(board.items, table, 'row', 'move', 0, 1), 'Move row')
+  assert.equal(board.current!.cellImages?.['1,0'], 'blob:preview')
+  assert.equal(board.current!.cellHtml?.['1,0'], '<b>A</b>')
+  board.cell = [1, 0]
+  board.clearCells()
+  assert.deepEqual(board.current!.cellImages, {})
+  assert.deepEqual(board.current!.cellHtml, {})
+  assert.equal(board.current!.cells![0][0], 'C')
+})
+test('Slide wrapping, skipping and exiting presentation preserve the original view', () => {
+  const board = new Board()
+  board.add(create('button', at), false)
+  board.wrapSection()
+  const wrapped = board.current!
+  board.add(create('section', at, { skipSlide: true }), false)
+  const view = board.view
+  board.present()
+  assert.deepEqual(board.presentingSlides, [wrapped])
+  assert.notDeepEqual(board.view, view)
+  board.present(-1)
+  assert.deepEqual(board.view, view)
+})
+test('Repeated diagram commands keep the previous graph clear and update old card stacks', () => {
+  const b = new Board()
+  const args = { nodes: [{ id: 'one', type: 'rectangle' as const }] }
+  execute(b, 'draw_diagram', args)
+  execute(b, 'draw_diagram', { nodes: [{ id: 'two', type: 'rectangle' }] })
+  assert.ok(b.index.get('two')!.y > b.index.get('one')!.y + b.index.get('one')!.h)
+  execute(b, 'create_items', {
+    items: [
+      { id: 'stack', type: 'stack' },
+      { id: 'a', type: 'card', parent: 'stack' },
+      { id: 'b', type: 'card', parent: 'stack' },
+    ],
+  })
+  const first = b.index.get('a')!.y
+  execute(b, 'delete_items', { ids: ['a'] })
+  assert.equal(b.index.get('b')!.y, first)
+})
