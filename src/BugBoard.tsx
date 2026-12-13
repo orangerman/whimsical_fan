@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { flushSync } from 'react-dom'
 import {
   Archive,
   ArchiveRestore,
@@ -59,6 +60,7 @@ const descriptions = {
 const fields = Object.keys(descriptions) as (keyof typeof descriptions)[]
 type BoardData = { bugs: Summary[]; listeners: string[]; claimed: string[]; term: string }
 type ArchiveTarget = Pick<Summary, 'id' | 'version'>
+type LeavingDetail = { bug: Summary; expanded: boolean }
 const defaultView = localStorage.getItem('bugs.view') === 'list' ? 'list' : 'board'
 
 function composing(event: KeyboardEvent) {
@@ -554,6 +556,30 @@ function FollowUp({ bug, drafts, busy, save }: {
   )
 }
 
+// Animate between the final column positions so resizing never steps through
+// the intermediate two-, three- and four-column layouts.
+function animateColumns(area: HTMLElement, update: () => void) {
+  const columns = Array.from(area.querySelectorAll<HTMLElement>('.bug-columns section'))
+  const before = columns.map(column => column.getBoundingClientRect())
+  // A second click should start at the current on-screen positions.
+  for (const column of columns) {
+    column.getAnimations().find(animation => animation.id === 'bug-column-move')?.cancel()
+  }
+  flushSync(update)
+  const after = columns.map(column => column.getBoundingClientRect())
+  columns.forEach((column, i) => {
+    const from = before[i]
+    const to = after[i]
+    if (!from.width || !to.width || (from.left === to.left && from.width === to.width)) return
+    const transform = `translateX(${from.left - to.left}px) scaleX(${from.width / to.width})`
+    column.animate([{ transform }, { transform: 'none' }], {
+      id: 'bug-column-move',
+      duration: 240,
+      easing: 'cubic-bezier(0.22, 0.8, 0.25, 1)',
+    })
+  })
+}
+
 export default function BugBoard({ project, board }: { project: string; board: BugBoardInfo }) {
   const path = [project, 'bugs', 'boards', String(board.id)]
   const prompt = `你是当前代码仓库的主监听会话，只负责监听和分派，直到我要求停止。所有画板 MCP 调用都限定 project=${JSON.stringify(project)}、board=${board.id}（看板 ${JSON.stringify(board.name)}）。
@@ -580,6 +606,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const [filteredFolds, setFilteredFolds] = useState<Status[]>(saved?.filteredFolds ?? [])
   const [limits, setLimits] = useState<Partial<Record<Status, number>>>(saved?.limits ?? {})
   const [expanded, expand] = useState(saved?.expanded ?? false)
+  const [leaving, setLeaving] = useState<LeavingDetail>()
   const [view, setView] = useState<BugBoardView['view']>(saved?.view ?? defaultView)
   const [query, search] = useState(saved?.query ?? '')
   const [priority, setPriority] = useState(saved?.priority ?? '')
@@ -627,8 +654,10 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const ordered = groups.flatMap(group => folded.includes(group.status) ? [] : group.items)
   const auto = view === 'list' && wide && autoPick && !searching
   const active = ordered.find(b => b.id === selected) ?? (auto ? ordered[0] : undefined)
-  const current = detail?.id === active?.id ? detail : undefined
-  const index = active ? ordered.indexOf(active) : -1
+  const displayed = active ?? leaving?.bug
+  const panelExpanded = active ? expanded : leaving?.expanded
+  const current = detail?.id === displayed?.id ? detail : undefined
+  const index = displayed ? ordered.indexOf(displayed) : -1
   const workers = offline ? [] : (data?.listeners ?? [])
   const sessions = [...new Set([...workers, ...(data?.claimed ?? [])])]
 
@@ -752,12 +781,12 @@ export default function BugBoard({ project, board }: { project: string; board: B
       }
     }
   }, [loaded])
-  const detailId = current?.id
+  const detailId = active && current?.id
   useLayoutEffect(() => {
     const panel = detailPanel.current
     if (!panel || !detailId) return
     const position = scroll.current
-    if (position.detail?.id === detailId) panel.scrollTop = position.detail.top
+    panel.scrollTop = position.detail?.id === detailId ? position.detail.top : 0
     return () => {
       position.detail = { id: detailId, top: panel.scrollTop }
     }
@@ -766,8 +795,9 @@ export default function BugBoard({ project, board }: { project: string; board: B
   function unfold(bug: Summary) {
     if (folded.includes(bug.status)) fold(folded.filter((s) => s !== bug.status))
   }
-  function open(id?: number) {
+  function open(id?: number, exit?: LeavingDetail) {
     if (busy) return
+    setLeaving(exit)
     setAutoPick(false)
     select(id)
     setError('')
@@ -777,6 +807,20 @@ export default function BugBoard({ project, board }: { project: string; board: B
       unfold(active)
       requestFocus(active.id)
     }
+  }
+  function toggleDetail(id?: number) {
+    if (busy) return
+    const next = id === active?.id ? undefined : id
+    if ((active && next) || matchMedia('(prefers-reduced-motion: reduce)').matches) return open(next)
+
+    // Release selection and focus immediately, keeping only the inert panel for its exit.
+    const exit = active && { bug: active, expanded }
+    animateColumns(area.current!, () => open(next, exit))
+    if (!exit || !detailPanel.current) return
+    const transitions = detailPanel.current.getAnimations()
+    void Promise.allSettled(transitions.map(animation => animation.finished)).then(() => {
+      setLeaving(current => current === exit ? undefined : current)
+    })
   }
   function switchView(next: BugBoardView['view']) {
     if (busy || view === next) return
@@ -849,18 +893,18 @@ export default function BugBoard({ project, board }: { project: string; board: B
     if (target instanceof HTMLInputElement) {
       if (target.type !== 'search' || !ordered.length || (key !== 'Enter' && key !== 'ArrowDown')) return
       event.preventDefault()
-      if (key === 'ArrowDown' && active) return open()
+      if (key === 'ArrowDown' && active) return toggleDetail()
       const result = active ?? ordered[0]
       unfold(result)
       if (key === 'ArrowDown') return requestFocus(result.id)
-      if (!active) open(result.id)
+      if (!active) toggleDetail(result.id)
       requestFocus('detail')
       return
     }
     if (target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) return
     if (key === 'Escape' && active) {
       event.preventDefault()
-      open()
+      toggleDetail()
       return
     }
     if (key !== 'ArrowDown' && key !== 'ArrowUp') return
@@ -1031,7 +1075,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
         resetColumns={() => { setColumns([...boardStatuses]); setCollapsed([]) }}
       />
       <div className={'bug-body ' + (list ? 'inbox' : 'kanban') + (active ? ' picked' : '')}>
-        <div ref={area} className="bug-area" inert={!!active && expanded}>
+        <div ref={area} className="bug-area" inert={!!active && (expanded || !wide)}>
           {!data ? <p>加载中…</p> : !shown.length && filtering ? <p>{searching ? '搜索中…' : '没有匹配的问题'}</p> : null}
           {data && (!filtering || shown.length > 0) && (
             <div className={list ? 'bug-list' : 'bug-columns' + (visible.tint ? '' : ' plain')}>
@@ -1100,7 +1144,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
                         )}
                         {items.slice(0, limit).map(b => (
                           <Card key={b.id} bug={b} path={path} board={!list} fields={visible}
-                            selected={b.id === active?.id} open={() => open(b.id === active?.id ? undefined : b.id)}
+                            selected={b.id === active?.id} open={() => toggleDetail(b.id)}
                             busy={busy} archive={() => void archiveBugs([b])} />
                         ))}
                         {items.length > limit && (
@@ -1123,29 +1167,29 @@ export default function BugBoard({ project, board }: { project: string; board: B
           )}
         </div>
         {list && !active && <div className="bug-placeholder"><FileText />选择一条问题查看详情</div>}
-        {active && (
+        {displayed && (
           <div
-            key={active.id}
             ref={detailPanel}
             tabIndex={-1}
             role="region"
-            aria-label={'问题详情 #' + active.id}
-            className={'bug-detail ' + (expanded ? 'expanded' : '')}
+            inert={!active}
+            aria-label={'问题详情 #' + displayed.id}
+            className={panelExpanded ? 'bug-detail expanded' : 'bug-detail'}
           >
             <div className="bug-line detail-top">
               <small>{index + 1} / {ordered.length}</small>
               <div className="spacer" />
-              {(active.status === 'done' || active.status === 'archived') && (
+              {(displayed.status === 'done' || displayed.status === 'archived') && (
                 <button
                   title={archived ? '移回已完成' : '归档问题'}
                   disabled={busy}
-                  onClick={() => void archiveBugs([active])}
+                  onClick={() => void archiveBugs([displayed])}
                 >
                   {archived ? <ArchiveRestore /> : <Archive />}
                   {archived ? '取消归档' : '归档'}
                 </button>
               )}
-              {current && current.version === active.version && !archived &&
+              {current && current.version === displayed.version && !archived &&
                 (['pending', 'blocked'].includes(current.status) ? (
                   <>
                     <button
@@ -1190,10 +1234,10 @@ export default function BugBoard({ project, board }: { project: string; board: B
               <button title="下一条 (↓)" aria-label="下一条" disabled={index >= ordered.length - 1} onClick={() => navigate(1)}>
                 <ChevronDown />
               </button>
-              <button className="expand-detail" aria-label={expanded ? '收起详情' : '展开详情'} onClick={() => expand(!expanded)}>
-                {expanded ? <Minimize2 /> : <Maximize2 />}
+              <button className="expand-detail" aria-label={panelExpanded ? '收起详情' : '展开详情'} onClick={() => expand(!expanded)}>
+                {panelExpanded ? <Minimize2 /> : <Maximize2 />}
               </button>
-              <button className="close-detail" aria-label="关闭详情" onClick={() => open()}>
+              <button className="close-detail" aria-label="关闭详情" onClick={() => toggleDetail()}>
                 <X />
               </button>
             </div>
@@ -1211,8 +1255,8 @@ export default function BugBoard({ project, board }: { project: string; board: B
               </p>
             )}
             {current ? (
-              <Detail bug={current}>
-                {current.status === 'blocked' && current.version === active.version && (
+              <Detail key={current.id} bug={current}>
+                {current.status === 'blocked' && current.version === displayed.version && (
                   <FollowUp bug={current} drafts={drafts.current} busy={busy}
                     save={report => void save({ id: current.id, version: current.version, report }, 'reply')} />
                 )}
