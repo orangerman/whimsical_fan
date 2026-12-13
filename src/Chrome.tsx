@@ -350,6 +350,23 @@ export function BugBoardRename({ board, close }: { board: BugBoardInfo; close: (
   )
 }
 
+export function BoardPath({ project, name }: { project?: string; name: string }) {
+  return (
+    <div className="board-path">
+      {project && <span>{project}</span>}
+      <strong>{name}</strong>
+    </div>
+  )
+}
+
+const headerActions = [
+  { panel: 'slides', label: '演示', icon: 'present' },
+  { panel: 'timer', label: '计时器', icon: 'timer' },
+  { panel: 'search', label: '搜索', icon: 'search', primary: true },
+  { panel: 'agent', label: '连接智能体', icon: 'agent', size: 18 },
+]
+const secondaryActions = headerActions.filter(action => !action.primary)
+
 export function Header() {
   const rename = b.renaming
   const set = (value: boolean) => {
@@ -360,6 +377,11 @@ export function Header() {
     set(false)
     if (name) b.commit(b.items, '重命名画板', b.selection, name)
   }
+  function openPanel(panel: string) {
+    if (matchMedia('(max-width: 620px)').matches) b.side = false
+    b.toggle(panel)
+  }
+  const renameHint = workspace.active && 'folder' in workspace.active.handle ? '双击修改画板标题和文件名' : '双击修改画板标题'
   return (
     <header inert={!!workspace.opening}>
       <Btn label="切换侧边栏" icon="sidebar" size={16} onClick={() => run('Toggle sidebar')} />
@@ -373,7 +395,7 @@ export function Header() {
         <span>{workspace.folder?.name || '项目工作区'}</span>
       </button>
       <span className="slash">/</span>
-      <button className="board-icon" aria-label="画板设置" onClick={() => b.toggle('settings')}>
+      <button className="board-icon" aria-label="画板设置" onClick={() => openPanel('settings')}>
         <Glyph name="board" size={18} />
       </button>
       {rename ? (
@@ -381,8 +403,8 @@ export function Header() {
       ) : (
         <button
           className="board-name"
-          title={workspace.active && 'folder' in workspace.active.handle ? '双击修改画板标题和文件名' : '双击修改画板标题'}
-          onClick={() => b.toggle('settings')}
+          title={b.scene.name + '\n' + renameHint}
+          onClick={() => openPanel('settings')}
           onDoubleClick={() => {
             b.close()
             set(true)
@@ -391,10 +413,11 @@ export function Header() {
           {b.scene.name}
         </button>
       )}
-      <Btn label="画板菜单" icon="down" size={14} onClick={() => b.toggle('settings')} />
+      <Btn label="画板菜单" icon="down" size={14} onClick={() => openPanel('settings')} />
       {workspace.folder && (
         <button
           className={'save-state' + (workspace.error ? ' failed' : '')}
+          aria-label={workspace.saveLabel}
           title={workspace.error || workspace.active?.handle.name || '保存画板'}
           onClick={() => {
             if (workspace.error) {
@@ -410,36 +433,39 @@ export function Header() {
       <div className="spacer" />
       <div className="right-head">
         {workspace.folder && 'remote' in workspace.folder && (
-          <button onClick={() => {
+          <button className="open-bugs" aria-label="问题看板" title="问题看板" onClick={() => {
             const target = workspace.recentBugBoard
             if (target) workspace.showBugs(target)
             else void workspace.createBugBoard()
-          }}>问题看板</button>
+          }}>
+            <Columns3 size={16} />
+            <span>问题看板</span>
+          </button>
         )}
-        {b.timerEnd > 0 && <button onClick={() => b.toggle('timer')}>{formatTimer(b.remaining)}</button>}
+        {b.timerEnd > 0 && (
+          <button className="countdown" onClick={() => openPanel('timer')}>{formatTimer(b.remaining)}</button>
+        )}
         <em />
-        <Btn
-          label="演示"
-          icon="present"
-          size={16}
-          active={b.panel === 'slides'}
-          onClick={() => b.toggle('slides')}
-        />
-        <Btn label="计时器" icon="timer" size={16} active={b.panel === 'timer'} onClick={() => b.toggle('timer')} />
-        <Btn
-          label="搜索"
-          icon="search"
-          size={16}
-          active={b.panel === 'search'}
-          onClick={() => b.toggle('search')}
-        />
-        <Btn
-          label="连接智能体"
-          icon="agent"
-          size={18}
-          active={b.panel === 'agent'}
-          onClick={() => b.toggle('agent')}
-        />
+        {headerActions.map(({ panel, label, icon, size, primary }) => (
+          <Btn
+            key={panel}
+            className={primary ? '' : 'header-secondary'}
+            label={label}
+            icon={icon}
+            size={size ?? 16}
+            active={b.panel === panel}
+            onClick={() => openPanel(panel)}
+          />
+        ))}
+        <button
+          className="header-more"
+          aria-label="更多画板操作"
+          aria-expanded={b.panel === 'header-more'}
+          data-tip="更多画板操作"
+          onClick={() => openPanel('header-more')}
+        >
+          <Glyph name="options" />
+        </button>
       </div>
     </header>
   )
@@ -1205,6 +1231,9 @@ export function Panels() {
         />
       )}
       {panel === 'zoom' && <Zoom />}
+      {panel === 'header-more' && secondaryActions.map(({ panel, label, icon }) => (
+        <Row key={panel} name={label} icon={icon} onClick={() => b.toggle(panel)} />
+      ))}
       {panel === 'paste' && <PasteAs />}
       {panel === 'timer' && <Timer />}
       {panel === 'agent' && <Agent />}
@@ -1215,6 +1244,7 @@ export function Panels() {
       {(panel === 'link' || panel === 'url') && <LinkDialog attach={panel === 'url'} />}
       {panel === 'settings' && (
         <>
+          <BoardPath project={workspace.folder?.name} name={b.scene.name} />
           <Row
             name="重命名…"
             icon="text"

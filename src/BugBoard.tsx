@@ -39,7 +39,7 @@ import './bugs.css'
 import { BugAttachments, useAttachmentInput } from './BugAttachments.tsx'
 import { defaultPriority, type ReplyDraft } from './bugDrafts.ts'
 import { BugStatus, BugTools, Card, Person, Popover, Priority, PrioritySelect, labels } from './BugViews.tsx'
-import { BugBoardRename } from './Chrome.tsx'
+import { BoardPath, BugBoardRename } from './Chrome.tsx'
 import { board as canvas } from './board.ts'
 import {
   workspace,
@@ -1130,13 +1130,30 @@ export default function BugBoard({ project, board }: { project: string; board: B
         <button title="返回画板" aria-label="返回画板" disabled={workspace.pending} onClick={() => workspace.showBugs()}>
           <ArrowLeft />
         </button>
-        <span className="bug-project"><img src="/favicon.png" alt="" />Whimsical<i>/</i><Folder />{project}<i>/</i></span>
+        <span className="bug-project">
+          <span className="bug-brand"><img src="/favicon.png" alt="" />Whimsical<i>/</i></span>
+          <Folder />
+          <span className="bug-project-name" title={project}>{project}</span>
+          <i>/</i>
+        </span>
         {renaming ? (
           <BugBoardRename board={board} close={() => setRenaming(false)} />
         ) : (
-          <strong title={board.name + '（双击重命名）'} onDoubleClick={() => !workspace.pending && setRenaming(true)}>
-            {board.name}
-          </strong>
+          <Popover
+            className="bug-name"
+            name={board.name + '（双击重命名）'}
+            trigger={
+              <>
+                <strong onDoubleClick={() => !workspace.pending && setRenaming(true)}>{board.name}</strong>
+                <ChevronDown />
+              </>
+            }
+          >
+            <BoardPath project={project} name={board.name} />
+            <button data-close-menu disabled={workspace.pending} onClick={() => setRenaming(true)}>
+              <Pencil />重命名问题看板
+            </button>
+          </Popover>
         )}
         <div className="spacer" />
         <Popover name="MCP 监听状态" className="worker" trigger={
