@@ -704,6 +704,8 @@ function Finder({ search }: { search: boolean }) {
               return
             }
             if (e.key === 'Enter') {
+              // Closing the finder refocuses the canvas textarea before Enter inserts a newline.
+              e.preventDefault()
               if (!all && !query) show(true)
               else if (results[pos]) choose(results[pos])
             }
