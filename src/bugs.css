@@ -41,6 +41,7 @@
 }
 .bugs {
   --accent: #7945d9;
+  --menu-shadow: 0 5px 18px #19152619, 0 1px 5px #19152610;
   height: 100%;
   min-width: 0;
   display: flex;
@@ -350,9 +351,7 @@
   padding: 6px;
   border-radius: 10px;
   border: 1px solid var(--edge);
-  box-shadow:
-    0 5px 18px #19152619,
-    0 1px 5px #19152610;
+  box-shadow: var(--menu-shadow);
   color: var(--fg);
   font-size: 14px;
 }
@@ -575,6 +574,69 @@
   content: '!';
   font-size: 12px;
   font-weight: 700;
+}
+
+.priority-select > button {
+  display: none;
+}
+@supports (appearance: base-select) {
+  .priority-select,
+  .priority-select::picker(select) {
+    appearance: base-select;
+  }
+  .priority-select {
+    align-items: center;
+  }
+  .priority-select::picker-icon {
+    display: none;
+  }
+  .priority-select > button {
+    display: contents;
+  }
+  .priority-select selectedcontent {
+    display: flex;
+  }
+  .priority-select .bug-priority {
+    min-width: 42px;
+    justify-content: center;
+  }
+  .priority-select svg {
+    width: 14px;
+    color: var(--sub);
+    margin-left: auto;
+  }
+  .priority-select::picker(select) {
+    width: anchor-size(width);
+    min-width: 136px;
+    margin-block: 4px;
+    padding: 5px;
+    background: var(--panel);
+    color: var(--fg);
+    border: 1px solid var(--edge);
+    border-radius: 10px;
+    box-shadow: var(--menu-shadow);
+  }
+  .priority-select option {
+    display: flex;
+    align-items: center;
+    padding: 6px 9px;
+    min-height: 34px;
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .priority-select option:is(:hover, :focus-visible) {
+    background: var(--raised);
+  }
+  .priority-select option:focus-visible {
+    outline-offset: -1px;
+    outline-width: 1px;
+  }
+  .priority-select option::checkmark {
+    order: 1;
+    margin-left: auto;
+    color: var(--focus);
+    font: 500 15px/1 system-ui;
+  }
 }
 
 .bugs .archived {
@@ -820,12 +882,20 @@
   outline: none;
 }
 .bug-quick .bug-line {
-  gap: 5px;
+  gap: 4px;
 }
 .bug-quick :is(button, select) {
   font-size: 13px;
-  padding: 0 8px;
+  padding: 0 6px;
   min-height: 29px;
+}
+.bug-quick .priority-select {
+  padding: 0 3px;
+  border-radius: 6px;
+  gap: 4px;
+}
+.bug-quick .priority-select:is(:hover, :open) {
+  background: var(--raised);
 }
 .bug-quick button svg {
   width: 13px;
@@ -1453,17 +1523,17 @@
 .report-actions label {
   position: relative;
 }
-.report-actions label svg {
+.report-actions label > svg {
   position: absolute;
   left: 11px;
   bottom: 10px;
   pointer-events: none;
 }
-.report-actions label:nth-of-type(2) svg {
-  color: #e9a539;
-}
-.report-actions :is(input, select) {
+.report-actions input {
   padding: 0 8px 0 36px;
+}
+.report-actions .priority-select {
+  padding: 0 10px;
 }
 .report-actions :is(input, select, button) {
   height: 38px;
