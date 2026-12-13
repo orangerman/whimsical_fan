@@ -31,32 +31,44 @@ async function fixture(t: import('node:test').TestContext) {
   return { folder, url, headers, post, list, call }
 }
 
-test('New bugs accept a title, description or attachment alone and reject empty submissions', async (t) => {
+test('New and edited bugs accept a title, description or attachment alone and reject empty submissions', async (t) => {
   const { url, headers } = await fixture(t)
-  const create = (report: object) =>
-    fetch(url + '/boards/1', { method: 'POST', headers, body: JSON.stringify({ report }) })
-  assert.equal((await create({ description: '   ' })).status, 400)
-  const titleOnly = await (await create({ title: '页面异常' })).json()
+  const save = (report: object, bug?: { id: number; version: number }) =>
+    fetch(url + '/boards/1', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ report, id: bug?.id, version: bug?.version }),
+    })
+  assert.equal((await save({ description: '   ' })).status, 400)
+  const titleOnly = await (await save({ title: '页面异常' })).json()
   assert.equal(titleOnly.title, '页面异常')
   assert.equal(titleOnly.description, '')
   const attachments = [{ name: '截图.png', data: 'data:image/png;base64,YQ==' }]
-  const imageOnly = await (await create({ attachments })).json()
+  const imageOnly = await (await save({ attachments })).json()
   assert.equal(imageOnly.title, '截图.png')
   assert.equal(imageOnly.description, '')
   const detail = await (await fetch(url + '/boards/1/' + imageOnly.id, { headers })).json()
   assert.deepEqual(detail.attachments, attachments)
   const description = '打开订单\n  页面空白'
-  const bug = await (await create({ description })).json()
+  const bug = await (await save({ description })).json()
   assert.equal(bug.title, '打开订单 页面空白')
   assert.equal(bug.description, description)
   assert.equal(bug.reporter, '匿名')
   assert.equal(bug.priority, 'P2')
   const long = '长'.repeat(159) + '💡详情'
-  const custom = await (await create({ description: long, reporter: '小林', priority: 'P0' })).json()
+  const custom = await (await save({ description: long, reporter: '小林', priority: 'P0' })).json()
   assert.equal(custom.title, '长'.repeat(159))
   assert.equal(custom.description, long)
   assert.equal(custom.reporter, '小林')
   assert.equal(custom.priority, 'P0')
+
+  assert.equal((await save({ description: '   ' }, titleOnly)).status, 400)
+  const edited = await (await save({ description }, titleOnly)).json()
+  assert.equal(edited.id, titleOnly.id)
+  assert.equal(edited.title, bug.title)
+  assert.equal((await save({ attachments }, titleOnly)).status, 409)
+  const withImage = await (await save({ attachments }, edited)).json()
+  assert.equal(withImage.title, imageOnly.title)
 })
 
 test('Card previews load the first image only through the authenticated board route', async (t) => {

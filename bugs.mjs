@@ -376,7 +376,7 @@ export function bugRoutes(router) {
     })
     res.sendStatus(deleted ? 204 : 409)
   })
-  const newReport = report
+  const reportInput = report
     .extend({
       title: report.shape.title.optional(),
       reporter: report.shape.reporter.default('匿名'),
@@ -390,8 +390,8 @@ export function bugRoutes(router) {
     })
     .pipe(report)
   const action = z.union([
-    z.strictObject({ report: newReport, submission: z.string().min(1).max(100).optional() }),
-    z.strictObject({ id, version, report }),
+    z.strictObject({ report: reportInput, submission: z.string().min(1).max(100).optional() }),
+    z.strictObject({ id, version, report: reportInput }),
     z.strictObject({ id, version, reopen: z.literal(true) }),
   ])
   router.post([root, scoped], express.json({ limit: '10mb' }), (req, res) => {

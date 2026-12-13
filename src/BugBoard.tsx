@@ -196,7 +196,7 @@ function Detail({ bug, children }: { bug: Bug; children?: React.ReactNode }) {
 }
 
 function RequestFields({ bug }: { bug?: Bug }) {
-  if (!bug || (!bug.endpoint && !bug.response && !bug.statusCode && bug.method === 'GET')) {
+  if (!bug || (!bug.endpoint && !bug.response && !bug.statusCode && (bug.method ?? 'GET') === 'GET')) {
     return (
       <details className="report-curl" open={!!bug?.request}>
         <summary><SquareTerminal />接口信息（cURL）<ChevronRight /></summary>
@@ -272,7 +272,7 @@ function ReportDialog({
   const form = useRef<HTMLFormElement>(null)
   const initial = useRef<FormData>(null)
   const description = useRef<HTMLTextAreaElement>(null)
-  const [expanded, setExpanded] = useState(!bug)
+  const [expanded, setExpanded] = useState(true)
   const [dragging, setDragging] = useState(false)
   const toggleLabel = expanded ? '收起问题描述' : '展开问题描述'
   const [missingContent, setMissingContent] = useState(false)
@@ -289,7 +289,7 @@ function ReportDialog({
   useLayoutEffect(() => {
     initial.current = new FormData(form.current!)
     dialog.current!.showModal()
-    form.current!.querySelector<HTMLElement>('input[required], textarea[name=description]')?.focus()
+    description.current?.focus()
     function warn(e: BeforeUnloadEvent) {
       if (hasChanges()) e.preventDefault()
     }
@@ -311,7 +311,6 @@ function ReportDialog({
     if (isReading()) return
     const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>
     if (!data.title.trim()) {
-      if (bug) return setError('请填写标题')
       if (!data.description.trim() && !files.length) return setMissingContent(true)
       delete data.title
     }
@@ -328,14 +327,13 @@ function ReportDialog({
   const report = (
     <form ref={form} onSubmit={submit} className="report">
       <label>
-        <span>标题 {bug ? <em>*</em> : <small>（选填）</small>}</span>
+        <span>标题 <small>（选填）</small></span>
         <input
-          required={!!bug}
           name="title"
           maxLength={160}
           defaultValue={bug?.title}
           onChange={clearMissingContent}
-          placeholder={bug ? undefined : '留空时根据问题描述或附件名生成'}
+          placeholder="留空时根据问题描述或附件名生成"
         />
       </label>
       <div className="report-description">
@@ -378,7 +376,7 @@ function ReportDialog({
           {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
         </button>
       </div>
-      {bug && fields.filter((key) => key !== 'description').map((key) => (
+      {bug && fields.filter((key) => key !== 'description' && bug[key]).map((key) => (
         <label key={key}>
           {descriptions[key]}
           <textarea name={key} maxLength={16000} rows={2} defaultValue={bug[key]} />
