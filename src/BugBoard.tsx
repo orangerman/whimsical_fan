@@ -30,8 +30,8 @@ import {
 import './bugs.css'
 import { BugBoardRename } from './Chrome.tsx'
 import { board as canvas } from './board.ts'
-import { workspace, type BugBoardInfo } from './workspace.ts'
-import { remote } from './remote.ts'
+import { workspace, type BugBoardInfo, type BugBoardView } from './workspace.ts'
+import { MissingBugResource, remote } from './remote.ts'
 import { CodeText } from './code.tsx'
 import type { Bug, Report, Summary, Status } from './bugs.ts'
 import { attachmentBytes, bugSearchTerm, matchesBug } from './bugs.ts'
@@ -48,6 +48,7 @@ const descriptions = {
 } as const
 const fields = Object.keys(descriptions) as (keyof typeof descriptions)[]
 type BoardData = { bugs: Summary[]; listeners: string[]; term: string }
+const defaultList = localStorage.getItem('bugs.view') === 'list'
 
 function pretty(value: string) {
   // Reformat whitespace only. Parsing and re-serializing would round large order IDs.
@@ -534,17 +535,20 @@ export default function BugBoard({ project, board }: { project: string; board: B
 2. 先 git fetch origin，查询远端默认分支。优先使用默认分支对应的 origin/master 或 origin/main。若只有其中一个存在就用它，若两者都有且默认分支无法确定，优先 origin/master。以该远端分支最新提交为起点，用 git worktree add -b 新建独立分支和 worktree，分支名和路径包含问题编号及唯一后缀。将 worktree 关联到本会话，只在其中复现、修改和测试。拉取失败、找不到基线或无法创建 worktree 时报告阻塞。
 3. 用 update_bug 和最新 version 逐步回写进度。发生版本冲突时重新读取，领取失效就停止。无法复现、环境阻塞或需人工处理时标记 blocked 并说明原因。仅在回归通过后提交 status=done、passed=true，在 message 中说明根因，填写 files、tests 和已有的 commit。完成后结束本次工作，不监听其他问题。`
 
+  const views = workspace.bugViews
+  const saved = views.get(board.id)
+  const scroll = useRef<BugBoardView['scroll']>(saved?.scroll ?? {})
   const [data, setData] = useState<BoardData>()
-  const [selected, select] = useState<number>()
+  const [selected, select] = useState(saved?.selected)
   const [detail, setDetail] = useState<Bug>()
   const [editing, edit] = useState<'create' | 'edit'>()
-  const [normalFolds, setNormalFolds] = useState<Status[]>([])
-  const [filteredFolds, setFilteredFolds] = useState<Status[]>([])
-  const [limits, setLimits] = useState<Partial<Record<Status, number>>>({})
-  const [expanded, expand] = useState(false)
-  const [list, setList] = useState(() => localStorage.getItem('bugs.view') === 'list')
-  const [query, search] = useState('')
-  const [priority, filter] = useState('')
+  const [normalFolds, setNormalFolds] = useState<Status[]>(saved?.normalFolds ?? [])
+  const [filteredFolds, setFilteredFolds] = useState<Status[]>(saved?.filteredFolds ?? [])
+  const [limits, setLimits] = useState<Partial<Record<Status, number>>>(saved?.limits ?? {})
+  const [expanded, expand] = useState(saved?.expanded ?? false)
+  const [list, setList] = useState(saved?.list ?? defaultList)
+  const [query, search] = useState(saved?.query ?? '')
+  const [priority, filter] = useState(saved?.priority ?? '')
   const [error, setError] = useState('')
   const [offline, setOffline] = useState('')
   const [busy, setBusy] = useState(false)
@@ -572,6 +576,19 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const workers = offline ? [] : (data?.listeners ?? [])
   const sessions = [...new Set([...workers, ...bugs.flatMap((b) => (b.session ? [b.session] : []))])]
 
+  useLayoutEffect(() => {
+    views.set(board.id, {
+      list, query, priority, normalFolds, filteredFolds, limits, selected, expanded, scroll: scroll.current,
+    })
+  }, [views, board.id, list, query, priority, normalFolds, filteredFolds, limits, selected, expanded])
+
+  useEffect(() => {
+    if (data && selected && !data.bugs.some(bug => bug.id === selected)) {
+      select(undefined)
+      expand(false)
+    }
+  }, [data, selected])
+
   useEffect(() => {
     const controller = new AbortController()
     const { signal } = controller
@@ -591,7 +608,9 @@ export default function BugBoard({ project, board }: { project: string; board: B
         setData({ ...result, term })
         setOffline('')
       } catch (e) {
-        if (!signal.aborted) setOffline((e as Error).message)
+        if (signal.aborted) return
+        setOffline((e as Error).message)
+        if (e instanceof MissingBugResource) void workspace.refresh()
       }
       if (!signal.aborted) timer = window.setTimeout(poll, 3000)
     }
@@ -619,6 +638,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
     return () => controller.abort()
   }, [active?.id, active?.version, editing, refresh])
 
+  const area = useRef<HTMLDivElement>(null)
   const detailPanel = useRef<HTMLDivElement>(null)
   const activeGroup = groups.find((group) => group.status === active?.status)
   const activePosition = activeGroup?.items.findIndex((b) => b.id === selected) ?? -1
@@ -630,11 +650,44 @@ export default function BugBoard({ project, board }: { project: string; board: B
       setLimits((current) => ({ ...current, [active.status]: limit }))
       return
     }
-    document.querySelector('.bug-card[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    area.current?.querySelector('.bug-card[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [list, active?.id, active?.status, activePosition, hiddenSelection])
   useLayoutEffect(() => {
     if (!(document.activeElement instanceof HTMLInputElement)) detailPanel.current?.focus({ preventScroll: true })
   }, [list, active?.id])
+
+  // Wait for each pane's content before restoring. Polls must not reset the user's scroll.
+  const loaded = !!data
+  useLayoutEffect(() => {
+    const container = area.current
+    if (!loaded || !container) return
+    const columns = () => Array.from(container.querySelectorAll('.bug-columns .bug-rows'))
+    const position = scroll.current
+    if (position.area) {
+      const { left, top, columns: offsets } = position.area
+      container.scrollTo(left, top)
+      columns().forEach((column, index) => {
+        column.scrollTop = offsets[index] ?? 0
+      })
+    }
+    return () => {
+      position.area = {
+        left: container.scrollLeft,
+        top: container.scrollTop,
+        columns: columns().map(column => column.scrollTop),
+      }
+    }
+  }, [loaded])
+  const detailId = current?.id
+  useLayoutEffect(() => {
+    const panel = detailPanel.current
+    if (!panel || !detailId) return
+    const position = scroll.current
+    if (position.detail?.id === detailId) panel.scrollTop = position.detail.top
+    return () => {
+      position.detail = { id: detailId, top: panel.scrollTop }
+    }
+  }, [detailId])
 
   function open(id?: number) {
     if (busy) return
@@ -822,7 +875,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
         </label>
       </div>
       <div className={'bug-body ' + (list ? 'inbox' : 'kanban') + (active ? ' picked' : '')}>
-        <div className="bug-area" inert={!!active && expanded}>
+        <div ref={area} className="bug-area" inert={!!active && expanded}>
           {!data ? <p>加载中…</p> : !shown.length && filtering ? <p>{searching ? '搜索中…' : '没有匹配的问题'}</p> : null}
           <div className={list ? 'bug-list' : 'bug-columns'}>
             {groups.map(({ status, items }) => {

@@ -373,7 +373,8 @@ export function Header() {
       <div className="right-head">
         {workspace.folder && 'remote' in workspace.folder && (
           <button onClick={() => {
-            if (workspace.bugBoards.length) workspace.showBugs(workspace.bugBoards[0])
+            const target = workspace.recentBugBoard
+            if (target) workspace.showBugs(target)
             else void workspace.createBugBoard()
           }}>问题看板</button>
         )}

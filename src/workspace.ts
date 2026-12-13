@@ -1,8 +1,9 @@
 import { board as b } from './board.ts'
+import type { Status } from './bugs.ts'
 import { modes, type Mode } from './catalog.ts'
 import { validate } from './model.ts'
 import { remote } from './remote.ts'
-import type { Scene } from './types.ts'
+import type { Scene, View } from './types.ts'
 
 export const extension = '.board.json'
 type BoardDocument = { scene: Scene; mode: Mode; slides: string[] }
@@ -13,6 +14,20 @@ export type BoardRequest = BoardAction & {
   finish: (value?: string) => void
 }
 export type BugBoardInfo = { id: number; name: string }
+export type BugBoardView = {
+  list: boolean
+  query: string
+  priority: string
+  normalFolds: Status[]
+  filteredFolds: Status[]
+  limits: Partial<Record<Status, number>>
+  selected?: number
+  expanded: boolean
+  scroll: {
+    area?: { left: number; top: number; columns: number[] }
+    detail?: { id: number; top: number }
+  }
+}
 type BoardEntry = { name: string; title?: string }
 type BoardFile = { handle: FileSystemFileHandle | { name: string; folder: string }; contents: string }
 type Picker = { showDirectoryPicker?: (options: { mode: 'readwrite' }) => Promise<FileSystemDirectoryHandle> }
@@ -92,6 +107,12 @@ async function list(folder: Folder, knownFiles: BoardEntry[] = []): Promise<Boar
   return files.sort(byFilename)
 }
 
+class FolderViews {
+  canvases = new Map<string, View>()
+  bugs = new Map<number, BugBoardView>()
+  recentBugBoard?: number
+}
+
 class Workspace {
   folder?: Folder
   folders?: string[]
@@ -102,6 +123,8 @@ class Workspace {
   pending = false
   request?: BoardRequest
   error = ''
+  private viewsByFolder = new Map<string | FileSystemDirectoryHandle, FolderViews>()
+  private views = new FolderViews()
   private draft = snapshot()
   private saved = snapshot()
   private timer?: ReturnType<typeof setTimeout>
@@ -195,6 +218,9 @@ class Workspace {
   }
 
   private markSaved(doc: BoardDocument, file?: BoardFile) {
+    const previous = this.active?.handle.name
+    if (previous && previous !== file?.handle.name && this.files.some(item => item.name === previous))
+      this.views.canvases.set(previous, b.view)
     if (file) {
       const entry = this.files.find(item => item.name === file.handle.name)
       if (entry) entry.title = doc.scene.name
@@ -221,8 +247,10 @@ class Workspace {
     b.cell = undefined
     b.pasteAt = undefined
     b.revision++
+    const view = file && this.views.canvases.get(file.handle.name)
+    if (view) b.view = view
     b.close()
-    b.fit(b.shown, 96, 1)
+    if (!view) b.fit(b.shown, 96, 1)
   }
 
   connect(key: string) {
@@ -255,13 +283,39 @@ class Workspace {
     })
   }
 
+  private async viewsFor(folder: Folder) {
+    const key = 'remote' in folder ? folder.name : folder
+    if (typeof key !== 'string') {
+      // The directory picker can return a new handle for the same local folder.
+      for (const [handle, views] of this.viewsByFolder) {
+        if (typeof handle !== 'string' && handle.name === key.name && await handle.isSameEntry(key)) return views
+      }
+    }
+    let views = this.viewsByFolder.get(key)
+    if (!views) {
+      views = new FolderViews()
+      this.viewsByFolder.set(key, views)
+    }
+    return views
+  }
+
+  private setFiles(files: BoardEntry[]) {
+    this.files = files
+    const present = new Set(files.map(file => file.name))
+    for (const name of this.views.canvases.keys()) {
+      if (!present.has(name)) this.views.canvases.delete(name)
+    }
+  }
+
   private async switchFolder(folder: Folder, linked = false) {
     const files = await list(folder)
+    const views = await this.viewsFor(folder)
     await this.flush()
     if (this.active) this.load(this.draft)
     this.folder = folder
+    this.views = views
     if ('remote' in folder) localStorage.setItem('board.lastFolder', folder.name)
-    this.files = files
+    this.setFiles(files)
     b.side = true
     this.bugBoards = []
     this.bugBoard = undefined
@@ -275,14 +329,31 @@ class Workspace {
     if (new URLSearchParams(location.search).has('bugs')) this.showBugs()
   }
 
+  get bugViews() {
+    return this.views.bugs
+  }
+
+  get recentBugBoard(): BugBoardInfo | undefined {
+    return this.bugBoards.find(item => item.id === this.views.recentBugBoard) ?? this.bugBoards[0]
+  }
+
+  private setBugBoards(boards: BugBoardInfo[]) {
+    this.bugBoards = boards
+    const present = new Set(boards.map(item => item.id))
+    for (const id of this.bugViews.keys()) {
+      if (!present.has(id)) this.bugViews.delete(id)
+    }
+    if (this.bugBoard) {
+      const active = boards.find(item => item.id === this.bugBoard?.id)
+      if (active) this.bugBoard = active
+      else this.showBugs(boards[0])
+    }
+  }
+
   private async listBugBoards() {
     const folder = this.folder
     if (!folder || !('remote' in folder)) return
-    this.bugBoards = await (await remote.request([folder.name, 'bugs', 'boards'])).json()
-    if (this.bugBoard) {
-      this.bugBoard = this.bugBoards.find(item => item.id === this.bugBoard?.id)
-      if (!this.bugBoard) this.showBugs(this.bugBoards[0])
-    }
+    this.setBugBoards(await (await remote.request([folder.name, 'bugs', 'boards'])).json())
   }
 
   showBugs(target?: BugBoardInfo) {
@@ -292,6 +363,7 @@ class Workspace {
     this.bugBoard = target
     const url = new URL(location.href)
     if (target) {
+      this.views.recentBugBoard = target.id
       url.searchParams.set('bugs', this.folder!.name)
       url.searchParams.set('board', String(target.id))
     } else if (url.searchParams.has('bugs')) {
@@ -336,8 +408,7 @@ class Workspace {
       const answer = await this.ask({ kind: 'delete', name: item.name, folder }, '问题看板')
       if (answer === undefined) return
       await remote.request([folder, 'bugs', 'boards', String(item.id)], { method: 'DELETE' })
-      this.bugBoards = this.bugBoards.filter(other => other.id !== item.id)
-      if (this.bugBoard?.id === item.id) this.showBugs(this.bugBoards[0])
+      this.setBugBoards(this.bugBoards.filter(other => other.id !== item.id))
       b.toast('已删除问题看板「' + item.name + '」')
     })
   }
@@ -358,7 +429,7 @@ class Workspace {
 
   refresh() {
     return this.run(async () => {
-      this.files = await list(this.folder!)
+      this.setFiles(await list(this.folder!))
       await this.listBugBoards()
       if (this.folders) this.folders = await remote.connect(remote.key)
     })
@@ -377,7 +448,7 @@ class Workspace {
         const key = lastFileKey(folder.name)
         if (localStorage.getItem(key) === name) localStorage.removeItem(key)
       } else await folder.removeEntry(name)
-      this.files = this.files.filter(file => file.name !== name)
+      this.setFiles(this.files.filter(file => file.name !== name))
       if (active) {
         // Keep edits made while the deletion was in flight on an unbound canvas.
         if (this.dirty || b.edit || b.busy || b.imports || b.renaming || b.presentation >= 0) {
@@ -438,7 +509,8 @@ class Workspace {
         : await folder.getFileHandle(filename, { create: true })
       const file = { handle, contents: '' }
       await write(file, doc)
-      this.files = [...files, { name: filename, title: name }].sort(byFilename)
+      this.views.canvases.delete(filename)
+      this.setFiles([...files, { name: filename, title: name }].sort(byFilename))
       if (!copy) {
         this.load(doc, file)
         if (this.bugBoard) this.showBugs()
