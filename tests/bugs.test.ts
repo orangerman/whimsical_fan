@@ -214,7 +214,23 @@ test('Archiving is atomic, board-scoped and reversible without losing repairs or
   assert.deepEqual((await search(false)).claimed, ['dev'])
 })
 
-test('Only the current version of a blocked bug can be deleted from its own board', async (t) => {
+test('Deleting a pending bug requires its current version and removes it from the queue', async (t) => {
+  const { url, headers, post, list } = await fixture(t)
+  const report = { title: '重复提交', reporter: 'QA', priority: 'P2' }
+  const bug = await (await post({ report })).json()
+  const path = url + '/boards/1/' + bug.id
+  const remove = (version: number) =>
+    fetch(path, { method: 'DELETE', headers, body: JSON.stringify({ version }) })
+  const edit = { id: bug.id, version: bug.version, report: { ...report, title: '已修改' } }
+  const edited = await (await post(edit)).json()
+  assert.equal(edited.status, 'pending')
+  assert.equal((await remove(bug.version)).status, 409)
+  assert.equal((await remove(edited.version)).status, 204)
+  assert.deepEqual((await list()).bugs, [])
+  assert.equal((await fetch(path, { headers })).status, 404)
+})
+
+test('Deletion rejects working bugs and checks board and version for blocked bugs', async (t) => {
   const { url, headers, call } = await fixture(t)
   const scope = url + '/boards/1'
   const report = { title: '重复问题', attachments: [{ name: 'test.log', data: 'data:text/plain;base64,YQ==' }] }
@@ -226,8 +242,8 @@ test('Only the current version of a blocked bug can be deleted from its own boar
   const remove = (version: number) =>
     fetch(path, { method: 'DELETE', headers, body: JSON.stringify({ version }) })
   const worker = { board: 1, id: bug.id, session: 'dev' }
-  assert.equal((await remove(bug.version)).status, 409)
   const claim = call('claim_bug', { ...worker, version: bug.version })
+  assert.equal((await remove(bug.version)).status, 409)
   assert.equal((await remove(claim.version)).status, 409)
   const blocked = call('update_bug', { ...worker, version: claim.version, status: 'blocked', message: '缺少步骤' })
   const request = { method: 'DELETE', headers, body: JSON.stringify({ version: blocked.version }) }

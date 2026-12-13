@@ -1133,29 +1133,29 @@ export default function BugBoard({ project, board }: { project: string; board: B
                   {archived ? '取消归档' : '归档'}
                 </button>
               )}
-              {current?.status === 'blocked' && current.version === active.version && (
-                <button
-                  title="删除问题"
-                  aria-label="删除问题"
-                  disabled={busy}
-                  onClick={() => void removeBug(current)}
-                >
-                  <Trash2 />
-                </button>
-              )}
               {current && current.version === active.version && !archived &&
                 (['pending', 'blocked'].includes(current.status) ? (
-                  <button
-                    aria-label="编辑问题"
-                    disabled={busy}
-                    onClick={() => {
-                      setError('')
-                      edit('edit')
-                    }}
-                  >
-                    <Pencil />
-                    编辑
-                  </button>
+                  <>
+                    <button
+                      title="删除问题"
+                      aria-label="删除问题"
+                      disabled={busy}
+                      onClick={() => void removeBug(current)}
+                    >
+                      <Trash2 />
+                    </button>
+                    <button
+                      aria-label="编辑问题"
+                      disabled={busy}
+                      onClick={() => {
+                        setError('')
+                        edit('edit')
+                      }}
+                    >
+                      <Pencil />
+                      编辑
+                    </button>
+                  </>
                 ) : (
                   <button
                     disabled={busy}
