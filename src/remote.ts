@@ -1,4 +1,6 @@
 const keyName = 'board.workspaceKey'
+export class MissingBugResource extends Error {}
+
 export const remote = {
   get key() {
     return localStorage.getItem(keyName) || ''
@@ -20,7 +22,7 @@ export const remote = {
       if (response.status === 409) throw Error('问题已更新，请关闭详情后重新打开')
       if (response.status === 413) throw Error('附件过大，请缩小后重试')
       if (response.status === 400) throw Error('请检查字段长度和附件格式')
-      if (response.status === 404) throw Error('项目、看板或问题不存在，请刷新侧栏')
+      if (response.status === 404) throw new MissingBugResource('项目、看板或问题不存在，请刷新侧栏')
     }
     if (response.status === 409) throw Error('名称已存在')
     if (response.status === 413) throw Error('画板文件超过 64 MB')
