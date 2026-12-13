@@ -1,6 +1,12 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowLeft,
+  Bug as BugIcon,
+  Image as ImageIcon,
+  SquareTerminal,
+  TriangleAlert,
+  Upload,
+  UserRound,
   Check,
   ChevronDown,
   ChevronUp,
@@ -195,8 +201,8 @@ function readFile(file: File): Promise<Report['attachments'][number]> {
 function RequestFields({ bug }: { bug?: Bug }) {
   if (!bug || (!bug.endpoint && !bug.response && !bug.statusCode && bug.method === 'GET')) {
     return (
-      <details open={!!bug?.request}>
-        <summary>接口信息（cURL）</summary>
+      <details className="report-curl" open={!!bug?.request}>
+        <summary><SquareTerminal />接口信息（cURL）<ChevronRight /></summary>
         <textarea
           aria-label="接口信息（cURL）"
           name="request"
@@ -250,11 +256,13 @@ function RequestFields({ bug }: { bug?: Bug }) {
 }
 
 function Editor({
+  close,
   bug,
   save,
   busy,
   failure,
 }: {
+  close: () => void
   bug?: Bug
   save: (data: object) => Promise<void>
   busy: boolean
@@ -263,7 +271,8 @@ function Editor({
   const [submission] = useState(() => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'))
   const [files, setFiles] = useState(bug?.attachments || [])
   const description = useRef<HTMLTextAreaElement>(null)
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(!bug)
+  const [dragging, setDragging] = useState(false)
   const toggleLabel = expanded ? '收起问题描述' : '展开问题描述'
   const currentFiles = useRef(files)
   const queue = useRef<File[][]>([])
@@ -318,25 +327,25 @@ function Editor({
   return (
     <form onSubmit={submit} className="report">
       <label>
-        {bug ? '标题 *' : '标题（选填）'}
+        <span>标题 {bug ? <em>*</em> : <small>（选填）</small>}</span>
         <input
           required={!!bug}
           name="title"
           maxLength={160}
           defaultValue={bug?.title}
-          placeholder={bug ? undefined : '留空时自动使用问题描述生成标题'}
+          placeholder={bug ? undefined : '留空时根据问题描述自动生成'}
         />
       </label>
       <div className="report-description">
         <label>
-          问题描述{!bug && ' *'}
+          <span>问题描述 {!bug && <em>*</em>}</span>
           <textarea
             ref={description}
             name="description"
             required={!bug}
-            placeholder="粘贴图片可添加附件"
+            placeholder="请描述复现步骤、实际结果和预期结果"
             maxLength={16000}
-            rows={expanded ? 6 : 1}
+            rows={expanded ? 5 : 1}
             defaultValue={bug?.description}
             onPaste={(event) => {
               const images = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'))
@@ -346,6 +355,7 @@ function Editor({
             }}
           />
         </label>
+        <span className="paste-hint"><ImageIcon />可直接粘贴截图</span>
         <button
           type="button"
           aria-label={toggleLabel}
@@ -367,16 +377,34 @@ function Editor({
       ))}
       <RequestFields bug={bug} />
       <label>
-        截图、日志等附件（合计 5 MB）
-        <input
-          type="file"
-          multiple
-          disabled={reading}
-          onChange={(e) => {
-            void add([...(e.target.files || [])])
-            e.target.value = ''
+        <span>附件　<small>合计不超过 5 MB</small></span>
+        <span
+          className={'file-drop' + (dragging ? ' dragging' : '')}
+          onDragOver={(event) => {
+            event.preventDefault()
+            setDragging(true)
           }}
-        />
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault()
+            setDragging(false)
+            if (event.dataTransfer.files.length) void add(Array.from(event.dataTransfer.files))
+          }}
+        >
+          <Upload />
+          <b>选择文件</b>
+          <small>或拖入截图、日志等文件</small>
+          <input
+            type="file"
+            multiple
+            aria-label="选择文件"
+            disabled={reading}
+            onChange={(e) => {
+              void add([...(e.target.files || [])])
+              e.target.value = ''
+            }}
+          />
+        </span>
       </label>
       {files.map((file, i) => (
         <div key={i} className="bug-line">
@@ -397,6 +425,7 @@ function Editor({
         {(error || failure) && <p role="alert">{error || failure}</p>}
         <label>
           提交人
+          <UserRound />
           <input
             placeholder="匿名"
             name="reporter"
@@ -406,12 +435,14 @@ function Editor({
         </label>
         <label>
           优先级
+          <TriangleAlert />
           <select name="priority" defaultValue={bug?.priority || 'P2'}>
             {priorities.map((p) => (
               <option key={p}>{p}</option>
             ))}
           </select>
         </label>
+        <button className="report-cancel" type="button" onClick={close} disabled={busy}>取消</button>
         <button className="primary" disabled={busy || reading}>
           {busy ? '保存中…' : bug ? '保存并提交' : '提交 Bug'}
         </button>
@@ -821,13 +852,14 @@ export default function BugBoard({ project, board }: { project: string; board: B
       {editing && (
         <ReportDialog close={closeDialog}>
           <div className="bug-line detail-top">
+            <BugIcon />
             <b id="report-title">{editing === 'create' ? '新建 Bug' : '编辑问题'}</b>
             <div className="spacer" />
             <button aria-label="关闭" onClick={closeDialog}>
               <X />
             </button>
           </div>
-          <Editor bug={editing === 'edit' ? detail : undefined} busy={busy} save={save} failure={error} />
+          <Editor close={closeDialog} bug={editing === 'edit' ? detail : undefined} busy={busy} save={save} failure={error} />
         </ReportDialog>
       )}
     </div>
