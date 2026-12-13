@@ -258,28 +258,6 @@ function Editor({
           />
         </label>
       ))}
-      <details open={!!bug}>
-        <summary>提交人和优先级</summary>
-        <div className="bug-line">
-          <label>
-            提交人
-            <input
-              placeholder="匿名"
-              name="reporter"
-              maxLength={60}
-              defaultValue={bug?.reporter ?? localStorage.getItem('bug.reporter') ?? ''}
-            />
-          </label>
-          <label>
-            优先级
-            <select name="priority" defaultValue={bug?.priority || 'P2'}>
-              {priorities.map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
-          </label>
-        </div>
-      </details>
       <details open={!!(bug?.endpoint || bug?.request || bug?.response || bug?.statusCode)}>
         <summary>接口与请求 / 返回参数</summary>
         <div className="bug-line">
@@ -342,6 +320,23 @@ function Editor({
       ))}
       <div className="report-actions">
         {(error || failure) && <p role="alert">{error || failure}</p>}
+        <label>
+          提交人
+          <input
+            placeholder="匿名"
+            name="reporter"
+            maxLength={60}
+            defaultValue={bug?.reporter ?? localStorage.getItem('bug.reporter') ?? ''}
+          />
+        </label>
+        <label>
+          优先级
+          <select name="priority" defaultValue={bug?.priority || 'P2'}>
+            {priorities.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </label>
         <button className="primary" disabled={busy || reading}>
           {busy ? '保存中…' : bug ? '保存并提交' : '提交 Bug'}
         </button>
@@ -354,7 +349,7 @@ function ReportDialog({ close, children }: { close: () => void; children: React.
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     ref.current!.showModal()
-    ref.current!.querySelector('input')?.focus()
+    ref.current!.querySelector<HTMLElement>('input, textarea')?.focus()
     function warn(e: BeforeUnloadEvent) {
       e.preventDefault()
     }
