@@ -496,6 +496,9 @@ export function Header() {
     </header>
   )
 }
+
+const boardListLabels = { files: '画板', bugBoards: '问题看板', outline: '画板大纲' }
+
 function BoardListToggle({ list }: { list: keyof typeof workspace.collapsedLists }) {
   const collapsed = workspace.collapsedLists[list]
   return (
@@ -510,7 +513,7 @@ function BoardListToggle({ list }: { list: keyof typeof workspace.collapsedLists
       }}
     >
       <Glyph name={collapsed ? 'right' : 'down'} size={15} />
-      {list === 'files' ? '画板' : '问题看板'}
+      {boardListLabels[list]}
     </button>
   )
 }
@@ -620,9 +623,22 @@ export function Sidebar() {
 }
 
 function BoardOutline() {
+  const collapsed = workspace.collapsedLists.outline
   return (
     <>
-      <strong>画板大纲</strong>
+      <strong>
+        <BoardListToggle list="outline" />
+      </strong>
+      <div id="outline" hidden={collapsed}>
+        {!collapsed && <BoardOutlineItems />}
+      </div>
+    </>
+  )
+}
+
+function BoardOutlineItems() {
+  return (
+    <>
       {b.shown
         .slice()
         .reverse()
