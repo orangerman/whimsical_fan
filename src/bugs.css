@@ -822,7 +822,7 @@
 .bug-quick .bug-line {
   gap: 5px;
 }
-.bug-quick button {
+.bug-quick :is(button, select) {
   font-size: 13px;
   padding: 0 8px;
   min-height: 29px;
