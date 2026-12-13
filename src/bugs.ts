@@ -47,6 +47,7 @@ export type Activity = {
   tests?: string
   commit?: string
 }
+export type StatusChange = Activity & { status: Status }
 export type Bug = Report & {
   id: number
   version: number
@@ -80,12 +81,18 @@ export function statusHistory({ history, status }: Pick<Bug, 'history' | 'status
     // follow-up edit (blocked) or a verified fix followed by reopening (done).
     if (!item.session) return 'pending'
     const next = history[index + 1]
-    if (!next) return status
+    // Archiving a completed report does not append a repair event.
+    if (!next) return status === 'archived' ? 'done' : status
     if (next.session) return 'working'
     if (next.message.endsWith(' 更新了问题，等待核查')) return 'blocked'
     return item.tests ? 'done' : 'working'
   }
-  return history.filter((_, index) => index === 0 || statusAt(index) !== statusAt(index - 1))
+  const changes: StatusChange[] = []
+  for (const [index, item] of history.entries()) {
+    const resolved = statusAt(index)
+    if (changes.at(-1)?.status !== resolved) changes.push({ ...item, status: resolved })
+  }
+  return changes
 }
 
 export function bugSearchTerm(query: string) {

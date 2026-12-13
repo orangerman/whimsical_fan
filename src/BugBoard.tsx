@@ -51,7 +51,7 @@ import {
 } from './workspace.ts'
 import { MissingBugResource, remote } from './remote.ts'
 import { CodeText } from './code.tsx'
-import type { Bug, Report, Summary, Status } from './bugs.ts'
+import type { Bug, Report, Summary, Status, StatusChange } from './bugs.ts'
 import { boardStatuses, bugSearchTerm, matchesBug, report as reportSchema, statusHistory } from './bugs.ts'
 
 const inboxOrder: BoardStatus[] = ['blocked', 'working', 'pending', 'done']
@@ -64,7 +64,13 @@ const descriptions = {
   actual: '实际结果',
 } as const
 const fields = Object.keys(descriptions) as (keyof typeof descriptions)[]
-type BoardData = { bugs: Summary[]; listeners: string[]; claimed: string[]; term: string }
+type BoardData = {
+  bugs: Summary[]
+  listeners: string[]
+  claimed: string[]
+  workingBugs?: Pick<Summary, 'id' | 'session'>[]
+  term: string
+}
 type ArchiveTarget = Pick<Summary, 'id' | 'version'>
 type LeavingDetail = { bug: Summary; expanded: boolean }
 const defaultView = localStorage.getItem('bugs.view') === 'list' ? 'list' : 'board'
@@ -143,6 +149,32 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   )
 }
 
+function WorkerSessions({ listeners, data }: { listeners: string[]; data?: BoardData }) {
+  const sessions = new Map<string, string[]>()
+  for (const session of listeners) sessions.set(session, ['监听中'])
+  for (const session of data?.claimed ?? []) {
+    if (!sessions.has(session)) sessions.set(session, [])
+  }
+  for (const { id, session } of data?.workingBugs ?? data?.bugs ?? []) {
+    if (session) sessions.get(session)?.push('#' + id)
+  }
+  if (!sessions.size) return <p>暂无会话</p>
+  return (
+    <ul className="worker-sessions">
+      {Array.from(sessions, ([session, roles]) => {
+        const label = roles.join('、') || '已领取'
+        return (
+          <li className="bug-line" key={session}>
+            <b>{label}</b>
+            <span title={session}>{session}</span>
+            <CopyButton label={'复制' + label + '会话编号'} value={session} />
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 function Payload({ name, value, code }: { name: string; value: string; code?: string }) {
   if (!value && !code) return null
   return (
@@ -157,6 +189,55 @@ function Payload({ name, value, code }: { name: string; value: string; code?: st
         <pre>
           <CodeText text={value} language="json" />
         </pre>
+      )}
+    </div>
+  )
+}
+
+function ActivityField({ label, value, children }: { label: string; value?: string; children?: React.ReactNode }) {
+  if (!value) return null
+  return (
+    <div className="activity-field">
+      <span>{label}</span>
+      <div>{value}{children}</div>
+      <CopyButton label={'复制' + label} value={value} />
+    </div>
+  )
+}
+
+function ActivityItem({ item }: { item: StatusChange }) {
+  const [expanded, setExpanded] = useState(false)
+  const { session, files, tests, commit } = item
+  const time = new Date(item.time)
+  const hasDetails = session || files?.length || tests || commit
+  return (
+    <div className="activity">
+      <div className="bug-line">
+        <BugStatus status={item.status} />
+        {Number.isFinite(time.getTime()) && <time dateTime={time.toISOString()}>{time.toLocaleString()}</time>}
+        {hasDetails && (
+          <button
+            type="button"
+            aria-label={(expanded ? '收起' : '展开') + labels[item.status] + '详情'}
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? <>收起<ChevronUp /></> : <>详情<ChevronDown /></>}
+          </button>
+        )}
+      </div>
+      <p>{item.message}</p>
+      {expanded && (
+        <div className="activity-details">
+          <ActivityField label="会话编号" value={session}>
+            {session && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(session) && (
+              <a href={'codex://threads/' + session}>查看会话 ↗</a>
+            )}
+          </ActivityField>
+          <ActivityField label="文件" value={files?.join('\n')} />
+          <ActivityField label="测试" value={tests} />
+          <ActivityField label="提交" value={commit} />
+        </div>
       )}
     </div>
   )
@@ -206,22 +287,7 @@ function Detail({ bug, children }: { bug: Bug; children?: React.ReactNode }) {
           <Sparkles />
           修复动态
         </h3>
-        {statusHistory(bug)
-          .reverse()
-          .map((item, index) => (
-            <div className="activity" key={index}>
-              <small>
-                {new Date(item.time).toLocaleString()} {item.session && ' · ' + item.session}
-              </small>
-              {item.session && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(item.session) && (
-                <a href={'codex://threads/' + item.session}>查看会话 ↗</a>
-              )}
-              <p>{item.message}</p>
-              {item.files?.length ? <p>文件　{item.files.join('、')}</p> : null}
-              {item.tests && <p>测试　{item.tests}</p>}
-              {item.commit && <p>提交　{item.commit}</p>}
-            </div>
-          ))}
+        {statusHistory(bug).map((item, index) => <ActivityItem key={index} item={item} />).reverse()}
       </div>
     </div>
   )
@@ -713,7 +779,6 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const current = detail?.id === displayed?.id ? detail : undefined
   const index = displayed ? ordered.indexOf(displayed) : -1
   const workers = offline ? [] : (data?.listeners ?? [])
-  const sessions = [...new Set([...workers, ...(data?.claimed ?? [])])]
 
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width > 760))
@@ -1159,12 +1224,12 @@ export default function BugBoard({ project, board }: { project: string; board: B
         <Popover name="MCP 监听状态" className="worker" trigger={
           <>
             <i className={workers.length ? 'live' : ''} />
-            {workers.length ? 'MCP 监听中' : sessions.length && !offline ? 'MCP 已领取' : 'MCP 未监听'}
+            {workers.length ? 'MCP 监听中' : data?.claimed.length && !offline ? 'MCP 已领取' : 'MCP 未监听'}
             <ChevronDown />
           </>
         }>
           <strong>Codex 会话</strong>
-          <p>{sessions.join('、') || '暂无会话'}</p>
+          <WorkerSessions data={data} listeners={workers} />
           <p>在对应仓库的 Codex 主会话粘贴指令持续监听。每个问题将分派到独立会话和 worktree。</p>
           <CopyButton label="复制监听指令" value={prompt} />
         </Popover>

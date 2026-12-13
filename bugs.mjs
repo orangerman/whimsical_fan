@@ -328,11 +328,12 @@ export function bugRoutes(router) {
       database(folder, (db) => {
         checkBoard(db, board)
         const { bugs } = list(db, archived ? 'archived' : undefined, board, term, true)
-        const claims = archived
-          ? db.prepare("SELECT session FROM bugs WHERE board=? AND status='working' ORDER BY id DESC").all(board)
-          : bugs
-        const claimed = claims.flatMap((bug) => bug.session ? [bug.session] : [])
-        return { bugs, listeners: active(folder, board), claimed }
+        // The archive omits working bugs from its summaries, but still shows their sessions.
+        const workingBugs = archived
+          ? db.prepare("SELECT id,session FROM bugs WHERE board=? AND status='working' ORDER BY id DESC").all(board)
+          : undefined
+        const claimed = (workingBugs ?? bugs).flatMap((bug) => bug.session ? [bug.session] : [])
+        return { bugs, listeners: active(folder, board), claimed, workingBugs }
       }),
     )
   }

@@ -235,6 +235,12 @@ test('Legacy repair timelines preserve follow-ups, retries and fixes but skip ro
   assert.deepEqual(statusHistory({ history: history.slice(0, 4), status: 'working' }).map(a => a.time), [1, 3])
   assert.deepEqual(statusHistory({ history: history.slice(0, 5), status: 'blocked' }).map(a => a.time), [1, 3, 5])
   assert.deepEqual(statusHistory({ history, status: 'pending' }).map(a => a.time), [1, 3, 5, 6, 7, 9, 10, 11, 12])
+  const archived = statusHistory({ history: history.slice(0, 11), status: 'archived' })
+  assert.deepEqual(archived.map(item => item.status), [
+    'pending', 'working', 'blocked', 'pending', 'working', 'pending', 'working', 'done',
+  ])
+  assert.equal(archived.at(-1)?.tests, '通过')
+  assert.ok(history.every(item => !item.status))
 })
 
 test('A repair branch follows the current claim through progress and completion, then resets on reopen', async (t) => {
@@ -314,7 +320,9 @@ test('Archiving is atomic, board-scoped and reversible without losing repairs or
   assert.deepEqual(call('get_bug', first), { ...before, version: first.version + 2 })
   assert.deepEqual(call('list_bugs', { board: 1, status: 'done' }).bugs.map((b) => b.id), [first.id])
   call('claim_bug', { board: 1, id: pending.id, version: pending.version, session: 'dev' })
-  assert.deepEqual((await search(true)).claimed, ['dev'])
+  const archived = await search(true)
+  assert.deepEqual(archived.claimed, ['dev'])
+  assert.deepEqual(archived.workingBugs, [{ id: pending.id, session: 'dev' }])
   assert.deepEqual((await search(false)).claimed, ['dev'])
 })
 

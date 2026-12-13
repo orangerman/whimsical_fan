@@ -200,6 +200,31 @@
   margin: 8px 0;
   line-height: 1.65;
 }
+.worker-sessions {
+  margin: 8px 0;
+  padding: 0;
+}
+.worker-sessions li {
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.worker-sessions b {
+  flex: none;
+  max-width: 40%;
+  font-weight: 600;
+  color: var(--focus);
+}
+.worker-sessions span {
+  flex: 1;
+  color: var(--sub);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  user-select: text;
+}
+.worker-sessions button {
+  color: var(--muted);
+}
 .bug-tools,
 .bug-body {
   --pad: clamp(20px, 5cqi, 94px);
@@ -1229,10 +1254,6 @@
   flex-wrap: wrap;
 }
 
-.bug-activity a {
-  margin-left: 8px;
-  font-size: 12px;
-}
 .payload {
   flex: 1 1 205px;
   min-width: 0;
@@ -1395,23 +1416,61 @@
   }
 }
 .activity {
-  border-left: 1px solid var(--border);
   position: relative;
-  padding: 0 0 6px 19px;
-  margin-left: 6px;
+  padding-bottom: 16px;
 }
-.activity:before {
+.activity:not(:last-child)::before {
   content: '';
   position: absolute;
-  left: -5px;
-  top: 6px;
-  border-radius: 100%;
-  width: 9px;
-  height: 9px;
-  background: var(--blue);
+  inset: 30px auto 2px 12px;
+  border-left: 1px solid var(--border);
 }
-.activity small {
+.activity .bug-line {
+  flex-wrap: wrap;
+  min-height: 28px;
   color: var(--muted);
+  font-size: 13px;
+}
+.activity .bug-line button {
+  margin-left: auto;
+  gap: 3px;
+}
+.activity .bug-line svg {
+  width: 14px;
+  height: 14px;
+}
+.activity p {
+  margin: 4px 0 0 26px;
+  color: var(--fg);
+  font-weight: 425;
+}
+.activity-details {
+  margin: 8px 0 0 26px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--field);
+  color: var(--sub);
+  font-size: 13px;
+}
+.activity-field {
+  display: grid;
+  grid-template-columns: 4em minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: start;
+  padding: 6px 0;
+}
+.activity-field + .activity-field {
+  border-top: 1px solid var(--line);
+}
+.activity-field span,
+.activity-field button {
+  color: var(--muted);
+}
+.activity-field div {
+  white-space: pre-wrap;
+}
+.activity-field a {
+  margin-left: 8px;
 }
 .bug-modal[open],
 .report,
