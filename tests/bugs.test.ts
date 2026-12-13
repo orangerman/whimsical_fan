@@ -59,6 +59,24 @@ test('New bugs accept a title, description or attachment alone and reject empty 
   assert.equal(custom.priority, 'P0')
 })
 
+test('Card previews load the first image only through the authenticated board route', async (t) => {
+  const { url, headers, post, list } = await fixture(t)
+  const log = { name: 'trace.log', data: 'data:text/plain;base64,YQ==' }
+  const image = { name: 'shot.webp', data: 'data:image/webp;base64,Yg==' }
+  const textOnly = await (await post({ report: { attachments: [log] } })).json()
+  const bug = await (await post({ report: { attachments: [log, image, image] } })).json()
+  const [summary] = (await list()).bugs
+  assert.equal(summary.attachmentCount, 3)
+  assert.equal('attachments' in summary, false)
+  const preview = url + '/boards/1/' + bug.id + '/preview'
+  assert.equal((await fetch(preview)).status, 401)
+  assert.equal((await fetch(url + '/boards/2/' + bug.id + '/preview', { headers })).status, 404)
+  assert.equal((await fetch(url + '/boards/1/' + textOnly.id + '/preview', { headers })).status, 204)
+  const response = await fetch(preview, { headers })
+  assert.equal(response.headers.get('Content-Type'), 'image/webp')
+  assert.equal(await response.text(), 'b')
+})
+
 test('Board search matches descriptions and cURL without sending full reports in summaries', async (t) => {
   const { url, headers, post, list } = await fixture(t)
   const report = {

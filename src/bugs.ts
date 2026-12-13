@@ -65,7 +65,7 @@ export type Summary = Pick<
   | 'session'
   | 'endpoint'
   | 'method'
-> & { message: string; matches?: boolean }
+> & { message: string; attachmentCount: number; matches?: boolean }
 
 export function bugSearchTerm(query: string) {
   const term = query.trim().toLowerCase()

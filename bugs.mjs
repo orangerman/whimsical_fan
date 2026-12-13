@@ -97,11 +97,12 @@ function checkBoard(db, board) {
     fail(404, '看板不存在')
 }
 
-function list(db, status, board, term = '') {
+function list(db, status, board, term = '', includeCounts = false) {
   const query = db.prepare(
     `SELECT id,board,version,created,status,session,
     report->>'title' title,report->>'priority' priority,report->>'reporter' reporter,
     report->>'method' method,report->>'endpoint' endpoint,history->>'$[#-1].message' message
+    ${includeCounts ? ',json_array_length(attachments) AS attachmentCount' : ''}
     ${term ? ",report->>'description' description,report->>'request' request" : ''}
     FROM bugs WHERE ((? IS NULL AND status!='archived') OR status=?) AND (? IS NULL OR board=?) ORDER BY id DESC`,
   )
@@ -316,7 +317,7 @@ export function bugRoutes(router) {
     res.json(
       database(folder, (db) => {
         checkBoard(db, board)
-        const { bugs } = list(db, archived ? 'archived' : undefined, board, term)
+        const { bugs } = list(db, archived ? 'archived' : undefined, board, term, true)
         const claims = archived
           ? db.prepare("SELECT session FROM bugs WHERE board=? AND status='working' ORDER BY id DESC").all(board)
           : bugs
@@ -349,6 +350,18 @@ export function bugRoutes(router) {
   router.get([root + '/:id', scoped + '/:id'], (req, res) => {
     const { folder, board, bugId } = res.locals
     res.json(database(folder, (db) => read(db, bugId, true, board)))
+  })
+  router.get(scoped + '/:id/preview', (req, res) => {
+    const { folder, board, bugId } = res.locals
+    const row = database(folder, (db) =>
+      db.prepare('SELECT attachments FROM bugs WHERE board=? AND id=?').get(board, bugId),
+    )
+    if (!row) return res.sendStatus(404)
+    const image = JSON.parse(row.attachments).find(file => /^data:image\/(png|jpeg|webp);base64,/.test(file.data))
+    if (!image) return res.sendStatus(204)
+    const [prefix, encoded] = image.data.split(',')
+    const mime = prefix.slice('data:'.length, prefix.indexOf(';'))
+    res.type(mime).send(Buffer.from(encoded, 'base64'))
   })
   router.delete(scoped + '/:id', express.json({ limit: '4kb' }), (req, res) => {
     const expected = version.safeParse(req.body?.version)

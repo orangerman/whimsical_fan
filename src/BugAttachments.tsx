@@ -1,9 +1,63 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight, Download, Paperclip, Scan, X, ZoomIn, ZoomOut } from 'lucide-react'
-import type { Report } from './bugs.ts'
+import { attachmentBytes, type Report } from './bugs.ts'
 
 type Files = Report['attachments']
 type Preview = { images: Files; start: number }
+
+function readFile(file: File): Promise<Report['attachments'][number]> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(Error('读取附件失败'))
+    reader.onload = () => {
+      const raw = String(reader.result)
+      const mime = ['image/png', 'image/jpeg', 'image/webp', 'application/json', 'text/plain'].includes(
+        file.type,
+      )
+        ? file.type
+        : 'application/octet-stream'
+      resolve({ name: file.name, data: 'data:' + mime + ';base64,' + raw.slice(raw.indexOf(',') + 1) })
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
+export function useAttachmentInput(initial: Files, existing: Files = []) {
+  const [files, setFiles] = useState(initial)
+  const currentFiles = useRef(files)
+  const queue = useRef<File[][]>([])
+  const [reading, setReading] = useState(false)
+  const [error, setError] = useState('')
+  function replaceFiles(next: Report['attachments']) {
+    currentFiles.current = next
+    setFiles(next)
+  }
+  async function add(added: File[]) {
+    if (!added.length) return
+    queue.current.push(added)
+    if (queue.current.length > 1) return
+    setReading(true)
+    setError('')
+    while (queue.current.length) {
+      const batch = queue.current[0]
+      const all = [...existing, ...currentFiles.current]
+      try {
+        const bytes =
+          all.reduce((sum, f) => sum + attachmentBytes(f.data), 0) +
+          batch.reduce((sum, f) => sum + f.size, 0)
+        if (all.length + batch.length > 8 || bytes > 5 * 1024 * 1024)
+          throw Error('最多 8 个附件，合计不超过 5 MB')
+        const loaded = await Promise.all(batch.map(readFile))
+        replaceFiles([...currentFiles.current, ...loaded])
+      } catch (e) {
+        setError((e as Error).message)
+      }
+      queue.current.shift()
+    }
+    setReading(false)
+  }
+  return { files, currentFiles, replaceFiles, add, reading, isReading: () => queue.current.length > 0, error, setError }
+}
 
 export function BugAttachments({ files, remove }: { files: Files; remove?: (index: number) => void }) {
   const [preview, setPreview] = useState<Preview>()

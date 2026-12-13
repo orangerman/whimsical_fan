@@ -1,5 +1,5 @@
 import { board as b } from './board.ts'
-import type { Status } from './bugs.ts'
+import type { Status, boardStatuses } from './bugs.ts'
 import { modes, type Mode } from './catalog.ts'
 import { validate } from './model.ts'
 import { remote } from './remote.ts'
@@ -16,14 +16,23 @@ export type BoardRequest = BoardAction & {
   finish: (value?: string) => void
 }
 export type BugBoardInfo = { id: number; name: string }
+export type BoardStatus = (typeof boardStatuses)[number]
+export type BugSort = 'newest' | 'oldest' | 'priority'
+export type BugFields = { preview: boolean; message: boolean; reporter: boolean; time: boolean; tint: boolean }
 export type BugBoardView = {
   view: 'board' | 'list' | 'archived'
   query: string
   priority: string
+  reporter: string
+  sort: BugSort
+  fields: BugFields
+  columns: BoardStatus[]
+  collapsed: Status[]
   normalFolds: Status[]
   filteredFolds: Status[]
   limits: Partial<Record<Status, number>>
   selected?: number
+  autoPick: boolean
   expanded: boolean
   scroll: {
     area?: { left: number; top: number; columns: number[] }
