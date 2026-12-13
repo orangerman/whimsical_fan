@@ -608,10 +608,9 @@ export default function BugBoard({ project, board }: { project: string; board: B
     edit('create')
   }
   function closeDialog() {
-    if (!busy && confirm('放弃当前填写的内容？')) {
-      edit(undefined)
-      setError('')
-    }
+    if (busy) return
+    edit(undefined)
+    setError('')
   }
   function navigate(offset: number) {
     const next = ordered[index + offset]
