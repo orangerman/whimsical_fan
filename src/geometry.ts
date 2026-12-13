@@ -68,6 +68,21 @@ export function attach(items: Item[], p: Point, margin: number, skip?: string): 
   const side = direction(box, p)
   return { ...anchor(box, side), side, id: item.id, cell }
 }
+function elbowSides(s: Box, t: Box, start: Side, end: Side): [Side, Side] {
+  const gap: Record<Side, number> = {
+    top: s.y - (t.y + t.h),
+    bottom: t.y - (s.y + s.h),
+    left: s.x - (t.x + t.w),
+    right: t.x - (s.x + s.w),
+  }
+  // Keep a valid user-selected corner or pair of facing edges.
+  const delta = minus(anchor(t, end), anchor(s, start))
+  const along = (side: Side) => delta.x * normal[side].x + delta.y * normal[side].y
+  if (along(start) > 0 && along(end) < 0) return [start, end]
+
+  const facing = sides.reduce((best, side) => gap[side] > gap[best] ? side : best)
+  return gap[facing] > 0 ? [facing, opposite(facing)] : [start, end]
+}
 export function endpoints(item: Item, index: Index, offset = 0) {
   const a = item.a!,
     b = item.b!
@@ -79,8 +94,14 @@ export function endpoints(item: Item, index: Index, offset = 0) {
     return { a: anchor(s, start, offset), b: anchor(t, end, offset), start, end } as const
   }
   const loop = !!a.id && a.id === b.id && !a.cell && !b.cell
-  const start = a.side ?? (loop ? 'right' : s ? direction(s, t ? center(t) : b) : undefined)
-  const end = b.side ?? (loop ? 'top' : t ? direction(t, s ? center(s) : a) : undefined)
+  let start = a.side ?? (loop ? 'right' : s ? direction(s, t ? center(t) : b) : undefined)
+  let end = b.side ?? (loop ? 'top' : t ? direction(t, s ? center(s) : a) : undefined)
+  if (
+    s && t && start && end && !loop && item.route === 'elbow' && !item.bend &&
+    !a.cell && !b.cell && a.offset === undefined && b.offset === undefined
+  ) {
+    ;[start, end] = elbowSides(s, t, start, end)
+  }
   function position(box: Box | undefined, e: End, side?: Side) {
     if (!box) return e
     if (e.offset !== undefined) return { x: center(box).x, y: box.y + Math.min(box.h, e.offset) }

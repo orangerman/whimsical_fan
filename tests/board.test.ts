@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Board } from '../src/board.ts'
 import { execute } from '../src/bridge.ts'
-import { connect, copies, create, dropMind, expand, removeItems, visibleItems } from '../src/model.ts'
+import { connect, copies, create, dropMind, expand, quickAdd, removeItems, visibleItems } from '../src/model.ts'
 import { anchor, attach, endpoints, indexItems, route } from '../src/geometry.ts'
 import { mermaid, toMermaid } from '../src/convert.ts'
 import { convertEntity } from '../src/er.ts'
@@ -99,6 +99,29 @@ test('Local edits and MCP transactions share history and reject partial changes'
   )
   execute(b, 'history', { action: 'redo' })
   assert.equal(b.items.length, 4)
+})
+test('Quick-add elbows follow the facing edges when rectangles swap positions', () => {
+  const source = create('rectangle', { x: 362, y: 348 }, { w: 192, h: 96 })
+  const [child, link] = quickAdd(source, 'bottom')
+  const index = indexItems([source, child, link])
+  const original = route(link, index, 8)
+  const initial = { x: child.x, y: child.y }
+  Object.assign(child, { x: 458, y: 168 })
+  assert.deepEqual(route(link, index, 8), [
+    { x: 458, y: 340 }, { x: 458, y: 306 }, { x: 554, y: 306 }, { x: 554, y: 272 },
+  ])
+  assert.equal(endpoints(link, index).end, 'bottom')
+  Object.assign(child, { x: 74, y: 348 })
+  assert.equal(endpoints(link, index).start, 'left')
+  assert.equal(endpoints(link, index).end, 'right')
+  Object.assign(child, initial)
+  assert.deepEqual(route(link, index, 8), original)
+
+  const [right, reverse] = quickAdd(source, 'right', true)
+  right.x = 74
+  const swapped = endpoints(reverse, indexItems([source, right]))
+  assert.equal(swapped.start, 'right')
+  assert.equal(swapped.end, 'left')
 })
 test('Connected copies keep their own endpoints and removals only cascade within their subgraph', () => {
   const a = create('rectangle', at)
