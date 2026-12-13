@@ -348,6 +348,27 @@ aside {
   border: 0;
   border-bottom: 1px solid var(--border);
 }
+.workspace form {
+  display: flex;
+  gap: 6px;
+}
+.workspace input,
+.workspace select {
+  padding: 6px 9px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  width: 100%;
+}
+.workspace form button {
+  background: var(--accent);
+  color: white;
+  padding: 0 12px;
+}
+.workspace select:focus,
+.workspace input:focus {
+  border-color: var(--blue);
+}
 .board-files {
   max-height: 36vh;
   overflow: auto;

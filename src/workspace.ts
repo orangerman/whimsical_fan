@@ -1,11 +1,13 @@
 import { board as b } from './board.ts'
 import { modes, type Mode } from './catalog.ts'
 import { validate } from './model.ts'
+import { remote } from './remote.ts'
 import type { Scene } from './types.ts'
 
 export const extension = '.board.json'
 type BoardDocument = { scene: Scene; mode: Mode; slides: string[] }
-type BoardFile = { handle: FileSystemFileHandle; contents: string }
+type Folder = FileSystemDirectoryHandle | { name: string; remote: true }
+type BoardFile = { handle: FileSystemFileHandle | { name: string; folder: string }; contents: string }
 type Picker = { showDirectoryPicker?: (options: { mode: 'readwrite' }) => Promise<FileSystemDirectoryHandle> }
 
 function snapshot(): BoardDocument {
@@ -36,6 +38,11 @@ function decode(contents: string): BoardDocument {
 
 async function write(file: BoardFile, doc: BoardDocument) {
   const contents = JSON.stringify({ version: 1, ...doc })
+  if ('folder' in file.handle) {
+    await remote.save(file.handle.folder, file.handle.name, contents, !file.contents)
+    file.contents = contents
+    return
+  }
   // Lock before comparing against the last read, including across tabs.
   const options = { keepExistingData: false, mode: 'exclusive' }
   const stream = await file.handle.createWritable(options)
@@ -53,7 +60,8 @@ async function write(file: BoardFile, doc: BoardDocument) {
 }
 
 const byName = new Intl.Collator(undefined, { numeric: true }).compare
-async function list(folder: FileSystemDirectoryHandle) {
+async function list(folder: Folder): Promise<string[]> {
+  if ('remote' in folder) return (await remote.request([folder.name])).json()
   const names: string[] = []
   for await (const entry of folder.values()) {
     if (entry.kind === 'file' && entry.name.toLowerCase().endsWith(extension)) names.push(entry.name)
@@ -62,7 +70,8 @@ async function list(folder: FileSystemDirectoryHandle) {
 }
 
 class Workspace {
-  folder?: FileSystemDirectoryHandle
+  folder?: Folder
+  folders?: string[]
   names: string[] = []
   active?: BoardFile
   pending = false
@@ -164,23 +173,51 @@ class Workspace {
     b.fit(b.shown, 96, 1)
   }
 
+  connect(key: string) {
+    return this.run(async () => {
+      this.folders = await remote.connect(key)
+      if (!this.folder && this.folders.length) {
+        const last = localStorage.getItem('board.lastFolder')
+        const name = last && this.folders.includes(last) ? last : this.folders[0]
+        await this.switchFolder({ name, remote: true })
+      }
+    })
+  }
+
+  openServer(name?: string) {
+    return this.run(async () => {
+      if (!name) {
+        name = prompt('新建项目')?.trim()
+        if (!name) return
+        await remote.request([name], { method: 'POST' })
+        this.folders = [...(this.folders || []), name].sort(byName)
+      }
+      await this.switchFolder({ name, remote: true })
+    })
+  }
+
+  private async switchFolder(folder: Folder) {
+    const names = await list(folder)
+    await this.flush()
+    if (this.active) this.load(this.draft)
+    this.folder = folder
+    if ('remote' in folder) localStorage.setItem('board.lastFolder', folder.name)
+    this.names = names
+    b.side = true
+  }
+
   openFolder() {
     return this.run(async () => {
       const picker = window as Window & Picker
       if (!picker.showDirectoryPicker) throw Error('请选择 Chrome 或 Edge 浏览器，通过 localhost 打开此页面后再选择文件夹。')
-      const folder = await picker.showDirectoryPicker({ mode: 'readwrite' })
-      const names = await list(folder)
-      await this.flush()
-      if (this.active) this.load(this.draft)
-      this.folder = folder
-      this.names = names
-      b.side = true
+      await this.switchFolder(await picker.showDirectoryPicker({ mode: 'readwrite' }))
     })
   }
 
   refresh() {
     return this.run(async () => {
       this.names = await list(this.folder!)
+      if (this.folders) this.folders = await remote.connect(remote.key)
     })
   }
 
@@ -188,8 +225,11 @@ class Workspace {
     return this.run(async () => {
       await this.flush()
       if (!name) return this.load(this.draft)
-      const handle = await this.folder!.getFileHandle(name)
-      const contents = await (await handle.getFile()).text()
+      const folder = this.folder!
+      const handle = 'remote' in folder ? { name, folder: folder.name } : await folder.getFileHandle(name)
+      const contents = 'folder' in handle
+        ? await (await remote.request([handle.folder, name])).text()
+        : await (await handle.getFile()).text()
       let doc: BoardDocument
       try {
         doc = decode(contents)
@@ -215,7 +255,9 @@ class Workspace {
       const doc: BoardDocument = copy
         ? { ...snapshot(), scene: { ...b.scene, name } }
         : { scene: { name, items: [] }, mode: 'diagram', slides: [] }
-      const handle = await folder.getFileHandle(filename, { create: true })
+      const handle = 'remote' in folder
+        ? { name: filename, folder: folder.name }
+        : await folder.getFileHandle(filename, { create: true })
       const file = { handle, contents: '' }
       await write(file, doc)
       this.names = [...names, filename].sort(byName)

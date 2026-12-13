@@ -7,6 +7,7 @@ import './style.css'
 import './canvas.css'
 import { board as b } from './board.ts'
 import { workspace } from './workspace.ts'
+import { remote } from './remote.ts'
 import { accent } from './catalog.ts'
 import { bindKeys, importFiles } from './commands.ts'
 import { openBridge } from './bridge.ts'
@@ -274,7 +275,12 @@ const root = createRoot(document.getElementById('root')!)
 root.render(<App />)
 workspace.watch()
 bindKeys()
-openBridge()
+if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') openBridge()
+else {
+  b.side = true
+  b.render()
+}
+if (remote.key) void workspace.connect(remote.key)
 let timeout = 0
 function hideTip() {
   window.clearTimeout(timeout)

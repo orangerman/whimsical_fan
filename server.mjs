@@ -8,6 +8,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { kinds } from './src/catalog.ts'
+import { workspaceRoutes } from './workspaces.mjs'
 
 const port = Number(process.env.BOARD_PORT || 4173)
 const host = '127.0.0.1'
@@ -271,9 +272,13 @@ async function serve() {
   }
   app.use((req, res, next) => {
     if (!allowed(req)) return res.sendStatus(403)
-    if (!isLocal(req) && !['GET', 'HEAD'].includes(req.method)) return res.sendStatus(403)
     res.setHeader('X-Frame-Options', 'DENY')
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
+    next()
+  })
+  app.use('/api/workspaces', await workspaceRoutes(process.env.BOARD_WORKSPACE_ROOT, process.env.BOARD_WORKSPACE_KEY_FILE))
+  app.use((req, res, next) => {
+    if (!isLocal(req) && !['GET', 'HEAD'].includes(req.method)) return res.sendStatus(403)
     next()
   })
   app.use(express.json({ limit: '16mb' }))
@@ -315,7 +320,7 @@ async function serve() {
   })
   const ws = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 })
   function upgrade(req, socket, head) {
-    if (req.url !== '/board') return socket.destroy()
+    if (!isLocal(req) || req.url !== '/board') return socket.destroy()
     if (!req.headers.origin || !allowed(req)) return socket.destroy()
     ws.handleUpgrade(req, socket, head, (client) => ws.emit('connection', client))
   }

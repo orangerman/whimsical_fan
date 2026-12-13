@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { board as b } from './board.ts'
 import { workspace, extension } from './workspace.ts'
+import { ProjectPicker } from './ProjectPicker.tsx'
 import {
   cardColors,
   components,
@@ -288,11 +289,11 @@ export function Header() {
       <em />
       <button
         className="location"
-        onClick={() => workspace.folder ? run('Toggle sidebar') : workspace.openFolder()}
-        title={workspace.folder?.name || '打开文件夹'}
+        onClick={() => run('Toggle sidebar')}
+        title={workspace.folder?.name || '项目工作区'}
       >
         <Glyph name="folder" size={16} />
-        <span>{workspace.folder?.name || '打开文件夹'}</span>
+        <span>{workspace.folder?.name || '项目工作区'}</span>
       </button>
       <span className="slash">/</span>
       <button className="board-icon" aria-label="画板设置" onClick={() => b.toggle('settings')}>
@@ -376,7 +377,7 @@ export function Sidebar() {
   return (
     <aside>
       <fieldset className="workspace" disabled={workspace.pending}>
-        <Row name={workspace.folder ? '切换文件夹' : '打开文件夹'} icon="folder" onClick={() => workspace.openFolder()} />
+        <ProjectPicker />
         {workspace.folder && (
           <>
             <strong>
