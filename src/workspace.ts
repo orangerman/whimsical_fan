@@ -49,7 +49,7 @@ async function write(file: BoardFile, doc: BoardDocument) {
   try {
     const current = await file.handle.getFile()
     if ((await current.text()) !== file.contents)
-      throw Error('磁盘上的文件已更改，请保存副本以保留你的编辑。')
+      throw Error('磁盘上的文件已更改，请按 Ctrl+Shift+S 或 ⌘⇧S 另存。')
     await stream.write(contents)
     await stream.close()
     file.contents = contents
@@ -90,7 +90,7 @@ class Workspace {
 
   watch() {
     b.subscribe(() => {
-      if (this.dirty && !this.timer && !this.writing && !this.error && !b.busy) {
+      if (this.dirty && !this.pending && !this.timer && !this.writing && !this.error && !b.busy) {
         this.timer = setTimeout(() => {
           this.timer = undefined
           void this.save()
@@ -126,7 +126,7 @@ class Workspace {
   }
 
   async save() {
-    if (b.busy || !this.active) return
+    if (this.pending || b.busy || !this.active) return
     await this.flush().catch(() => b.toast('保存失败，请查看侧边栏。'))
     b.render()
   }
@@ -221,10 +221,33 @@ class Workspace {
     })
   }
 
-  open(name?: string) {
+  remove(name: string) {
+    return this.run(async () => {
+      const folder = this.folder!
+      const label = name.slice(0, -extension.length)
+      if (!confirm('确定永久删除「' + folder.name + '」中的画板「' + label + '」？此操作无法撤销。')) return
+      const active = this.active?.handle.name === name
+      if (active) await this.flush()
+      if ('remote' in folder) await remote.request([folder.name, name], { method: 'DELETE' })
+      else await folder.removeEntry(name)
+      this.names = this.names.filter(file => file !== name)
+      if (active) {
+        // Keep edits made while the deletion was in flight on an unbound canvas.
+        if (this.dirty || b.edit || b.busy || b.imports || b.renaming || b.presentation >= 0) {
+          this.active = undefined
+          this.error = ''
+          b.toast('画板已删除，请另存刚才的编辑。')
+          return
+        }
+        this.load(this.draft)
+      }
+      b.toast('已删除画板「' + label + '」')
+    })
+  }
+
+  open(name: string) {
     return this.run(async () => {
       await this.flush()
-      if (!name) return this.load(this.draft)
       const folder = this.folder!
       const handle = 'remote' in folder ? { name, folder: folder.name } : await folder.getFileHandle(name)
       const contents = 'folder' in handle

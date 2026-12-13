@@ -373,8 +373,31 @@ aside {
   max-height: 36vh;
   overflow: auto;
 }
-.workspace .chosen svg {
+.board-file {
+  display: flex;
+  align-items: center;
+  padding-right: 8px;
+  border-radius: 5px;
+}
+.board-file .row {
+  flex: 1;
+}
+.board-file:hover,
+.board-file.chosen {
+  background: var(--raised);
+}
+.board-file.chosen .row svg {
   color: var(--blue);
+}
+.board-file button:last-child {
+  color: var(--sub);
+}
+.board-file button:last-child:is(:hover, :focus-visible) {
+  color: #ff948d;
+  background: #ff5c521a;
+}
+.light .board-file button:last-child:is(:hover, :focus-visible) {
+  color: #ba3025;
 }
 .save-state {
   color: var(--sub);

@@ -331,7 +331,7 @@ export function Header() {
       {workspace.folder && (
         <button
           className={'save-state' + (workspace.error ? ' failed' : '')}
-          title={workspace.error || workspace.active?.handle.name || '将草稿保存到文件夹'}
+          title={workspace.error || workspace.active?.handle.name || '保存画板'}
           onClick={() => {
             if (workspace.error) {
               b.side = true
@@ -340,7 +340,7 @@ export function Header() {
             else void workspace.create(true)
           }}
         >
-          {workspace.error ? '保存失败' : !workspace.active ? '保存草稿' : workspace.dirty ? '正在保存…' : '已保存'}
+          {workspace.error ? '保存失败' : !workspace.active ? '保存画板' : workspace.dirty ? '正在保存…' : '已保存'}
         </button>
       )}
       <div className="spacer" />
@@ -382,34 +382,34 @@ export function Sidebar() {
           <>
             <strong>
               画板
-              <Btn label="刷新文件列表" icon="rotate" size={15} onClick={() => workspace.refresh()} />
+              <span>
+                <Btn label="新建画板" icon="plus" size={16} onClick={() => workspace.create(false)} />
+                <Btn label="刷新文件列表" icon="rotate" size={15} onClick={() => workspace.refresh()} />
+              </span>
             </strong>
-            <Row name="新建画板" icon="plus" onClick={() => workspace.create(false)} />
-            <Row name={workspace.active ? '保存副本' : '将草稿保存到文件夹'} icon="copy" onClick={() => workspace.create(true)} />
             {workspace.error && (
               <div role="alert" className="failed">
                 {workspace.error}
                 <button onClick={() => workspace.save()}>重试</button>
               </div>
             )}
-            <Row name="本地草稿" icon="document" active={!workspace.active} onClick={() => {
-              if (workspace.active) void workspace.open()
-            }} />
             <div className="board-files">
-              {workspace.names.map((name) => (
-                <button
-                  key={name}
-                  title={name}
-                  className={'row' + (workspace.active?.handle.name === name ? ' chosen' : '')}
-                  onClick={() => {
-                    if (workspace.active?.handle.name !== name) void workspace.open(name)
-                  }}
-                >
-                  <Glyph name="board" size={17} />
-                  <span>{name.slice(0, -extension.length)}</span>
-                </button>
-              ))}
-              {!workspace.names.length && <p>此文件夹中没有 .board.json 文件。</p>}
+              {workspace.names.map((name) => {
+                const label = name.slice(0, -extension.length)
+                const active = workspace.active?.handle.name === name
+                return (
+                  <div key={name} className={'board-file' + (active ? ' chosen' : '')}>
+                    <button className="row" title={name} aria-current={active} onClick={() => {
+                      if (!active) void workspace.open(name)
+                    }}>
+                      <Glyph name="board" size={17} />
+                      <span>{label}</span>
+                    </button>
+                    <Btn label={'删除画板「' + label + '」'} icon="delete" size={15} onClick={() => workspace.remove(name)} />
+                  </div>
+                )
+              })}
+              {!workspace.names.length && <p>点击上方的 ＋ 新建画板。</p>}
             </div>
           </>
         )}

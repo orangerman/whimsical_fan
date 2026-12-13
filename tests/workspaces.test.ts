@@ -36,5 +36,11 @@ test('Server projects require access, isolate same-name boards and persist edits
   board.scene.name = 'B'
   assert.equal((await fetch(file, { method: 'PUT', headers, body: JSON.stringify(board) })).status, 204)
   assert.deepEqual(await (await fetch(file, { headers })).json(), board)
+  assert.equal((await fetch(file, { method: 'DELETE' })).status, 401)
+  const remove = { method: 'DELETE', headers }
+  assert.equal((await fetch(url + '甲/other.txt', remove)).status, 400)
+  assert.equal((await fetch(file, remove)).status, 204)
+  assert.equal((await fetch(file, remove)).status, 404)
+  assert.deepEqual(await (await fetch(url + '甲', { headers })).json(), [])
   assert.equal(JSON.parse(await readFile(join(root, '乙', 'a.board.json'), 'utf8')).scene.name, 'A')
 })

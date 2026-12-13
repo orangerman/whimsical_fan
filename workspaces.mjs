@@ -76,6 +76,11 @@ export async function workspaceRoutes(root, keyFile) {
       await file.close()
     }
   })
+  router.delete('/:folder/:file', async (req, res) => {
+    if (!(await lstat(res.locals.path)).isFile()) return res.sendStatus(404)
+    await unlink(res.locals.path)
+    res.sendStatus(204)
+  })
   router.put('/:folder/:file', express.json({ limit: '64mb' }), async (req, res) => {
     const data = req.body
     if (data?.version !== 1 || typeof data.scene?.name !== 'string' ||
