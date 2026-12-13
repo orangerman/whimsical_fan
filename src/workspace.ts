@@ -7,7 +7,7 @@ import type { Scene } from './types.ts'
 export const extension = '.board.json'
 type BoardDocument = { scene: Scene; mode: Mode; slides: string[] }
 type Folder = FileSystemDirectoryHandle | { name: string; remote: true }
-type BoardAction = { kind: 'create' | 'copy' | 'rename'; name: string } | { kind: 'delete'; name: string; folder: string }
+type BoardAction = { kind: 'create' | 'copy'; name: string } | { kind: 'delete'; name: string; folder: string }
 export type BoardRequest = BoardAction & {
   subject: '画板' | 'Bug 看板' | '问题'
   finish: (value?: string) => void
@@ -277,10 +277,8 @@ class Workspace {
     })
   }
 
-  renameBugBoard(item: BugBoardInfo) {
+  renameBugBoard(item: BugBoardInfo, name: string) {
     return this.run(async () => {
-      const name = await this.ask({ kind: 'rename', name: item.name }, 'Bug 看板')
-      if (!name || name === item.name) return
       const result = await remote.request([this.folder!.name, 'bugs', 'boards', String(item.id)], {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },

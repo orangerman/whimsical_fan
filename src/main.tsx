@@ -248,7 +248,7 @@ function BoardDialog({ request }: { request: BoardRequest }) {
   const bugBoard = subject === 'Bug 看板'
   const name = bugBoard ? value.trim() : value.trim().replace(/\.board\.json$/i, '').trim()
   const deleting = request.kind === 'delete'
-  const action = { delete: '永久删除', copy: '另存为', create: '新建', rename: '重命名' }[request.kind]
+  const action = { delete: '永久删除', copy: '另存为', create: '新建' }[request.kind]
 
   useLayoutEffect(() => {
     dialog.current!.showModal()

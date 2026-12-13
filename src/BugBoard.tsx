@@ -28,6 +28,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import './bugs.css'
+import { BugBoardRename } from './Chrome.tsx'
 import { board as canvas } from './board.ts'
 import { workspace, type BugBoardInfo } from './workspace.ts'
 import { remote } from './remote.ts'
@@ -538,6 +539,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const [offline, setOffline] = useState('')
   const [busy, setBusy] = useState(false)
   const [refresh, reload] = useState(0)
+  const [renaming, setRenaming] = useState(false)
   const [help, showHelp] = useState(false)
 
   const bugs = data?.bugs ?? []
@@ -719,9 +721,13 @@ export default function BugBoard({ project, board }: { project: string; board: B
           <ArrowLeft />
         </button>
         <span>Bug 看板　/</span>
-        <strong title={board.name + '（双击重命名）'} onDoubleClick={() => workspace.renameBugBoard(board)}>
-          {board.name}
-        </strong>
+        {renaming ? (
+          <BugBoardRename board={board} close={() => setRenaming(false)} />
+        ) : (
+          <strong title={board.name + '（双击重命名）'} onDoubleClick={() => !workspace.pending && setRenaming(true)}>
+            {board.name}
+          </strong>
+        )}
         <div className="spacer" />
         <button className="worker" onClick={() => showHelp(!help)} aria-expanded={help}>
           <i className={workers.length ? 'live' : ''} />

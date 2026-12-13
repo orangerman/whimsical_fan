@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { board as b } from './board.ts'
-import { workspace, extension } from './workspace.ts'
+import { workspace, extension, type BugBoardInfo } from './workspace.ts'
 import { ProjectPicker } from './ProjectPicker.tsx'
 import { Columns3 } from 'lucide-react'
 import {
@@ -274,6 +274,44 @@ export function Toolbar() {
     </div>
   )
 }
+function RenameInput({ name, label, maxLength, onFinish }: {
+  name: string
+  label: string
+  maxLength?: number
+  onFinish: (value: string) => void
+}) {
+  return (
+    <input
+      autoFocus
+      className="rename"
+      aria-label={label}
+      defaultValue={name}
+      maxLength={maxLength}
+      onFocus={event => event.target.select()}
+      onBlur={event => onFinish(event.target.value.trim())}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing || event.keyCode === 229) return
+        if (event.key === 'Escape') event.currentTarget.value = ''
+        if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+      }}
+    />
+  )
+}
+
+export function BugBoardRename({ board, close }: { board: BugBoardInfo; close: () => void }) {
+  return (
+    <RenameInput
+      name={board.name}
+      label="Bug 看板名称"
+      maxLength={80}
+      onFinish={name => {
+        close()
+        if (name && name !== board.name) void workspace.renameBugBoard(board, name)
+      }}
+    />
+  )
+}
+
 export function Header() {
   const rename = b.renaming
   const set = (value: boolean) => {
@@ -282,7 +320,7 @@ export function Header() {
   }
   function renameBoard(name: string) {
     set(false)
-    if (name.trim()) b.commit(b.items, '重命名画板', b.selection, name.trim())
+    if (name) b.commit(b.items, '重命名画板', b.selection, name)
   }
   return (
     <header>
@@ -301,21 +339,7 @@ export function Header() {
         <Glyph name="board" size={18} />
       </button>
       {rename ? (
-        <input
-          autoFocus
-          className="rename"
-          defaultValue={b.scene.name}
-          onFocus={(e) => e.target.select()}
-          onBlur={(e) => renameBoard(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing || e.keyCode === 229) return
-            if (e.key === 'Enter') e.currentTarget.blur()
-            if (e.key === 'Escape') {
-              e.currentTarget.value = b.scene.name
-              e.currentTarget.blur()
-            }
-          }}
-        />
+        <RenameInput name={b.scene.name} label="画板名称" onFinish={renameBoard} />
       ) : (
         <button
           className="board-name"
@@ -381,6 +405,7 @@ export function Header() {
   )
 }
 function BugBoardFiles() {
+  const [renaming, setRenaming] = useState<number>()
   return (
     <>
       <strong>
@@ -392,6 +417,13 @@ function BugBoardFiles() {
       </strong>
       <div className="board-files">
         {workspace.bugBoards.map(item => {
+          if (renaming === item.id) {
+            return (
+              <div key={item.id} className="board-file">
+                <BugBoardRename board={item} close={() => setRenaming(undefined)} />
+              </div>
+            )
+          }
           const active = workspace.bugBoard?.id === item.id
           return (
             <div key={item.id} className={'board-file' + (active ? ' chosen' : '')}>
@@ -403,7 +435,7 @@ function BugBoardFiles() {
                 label={'重命名 Bug 看板「' + item.name + '」'}
                 icon="draw"
                 size={15}
-                onClick={() => workspace.renameBugBoard(item)}
+                onClick={() => setRenaming(item.id)}
               />
               <Btn
                 label={'删除 Bug 看板「' + item.name + '」'}
