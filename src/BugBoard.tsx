@@ -1,5 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import {
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   Bug as BugIcon,
   Image as ImageIcon,
@@ -34,10 +36,9 @@ import { workspace, type BugBoardInfo, type BugBoardView } from './workspace.ts'
 import { MissingBugResource, remote } from './remote.ts'
 import { CodeText } from './code.tsx'
 import type { Bug, Report, Summary, Status } from './bugs.ts'
-import { attachmentBytes, bugSearchTerm, matchesBug } from './bugs.ts'
+import { attachmentBytes, boardStatuses, bugSearchTerm, matchesBug } from './bugs.ts'
 
-const labels = { pending: '待核查', working: '处理中', blocked: '待补充', done: '已完成' }
-const states = Object.keys(labels) as Status[]
+const labels = { pending: '待核查', working: '处理中', blocked: '待补充', done: '已完成', archived: '已归档' }
 const pageSize = 5
 const priorities = ['P0', 'P1', 'P2', 'P3']
 const descriptions = {
@@ -47,8 +48,8 @@ const descriptions = {
   actual: '实际结果',
 } as const
 const fields = Object.keys(descriptions) as (keyof typeof descriptions)[]
-type BoardData = { bugs: Summary[]; listeners: string[]; term: string }
-const defaultList = localStorage.getItem('bugs.view') === 'list'
+type BoardData = { bugs: Summary[]; listeners: string[]; claimed: string[]; term: string }
+const defaultView = localStorage.getItem('bugs.view') === 'list' ? 'list' : 'board'
 
 function composing(event: KeyboardEvent) {
   return event.nativeEvent.isComposing || event.keyCode === 229
@@ -526,17 +527,21 @@ function Card({
   bug,
   selected,
   open,
+  busy,
+  archive,
 }: {
   bug: Summary
   selected: boolean
   open: () => void
+  busy: boolean
+  archive: () => void
 }) {
   const date = new Date(bug.created)
   const time =
     date.toDateString() === new Date().toDateString()
       ? date.toTimeString().slice(0, 5)
       : date.getMonth() + 1 + '/' + date.getDate()
-  return (
+  const card = (
     <button
       className="bug-card"
       data-bug-id={bug.id}
@@ -550,6 +555,22 @@ function Card({
       <span className="issue-author">{bug.reporter}</span>
       <time>{time}</time>
     </button>
+  )
+  if (bug.status !== 'done' && bug.status !== 'archived') return card
+  const archived = bug.status === 'archived'
+  const action = archived ? '取消归档' : '归档'
+  return (
+    <div className="bug-entry">
+      {card}
+      <button
+        title={action}
+        aria-label={action + '问题 #' + bug.id}
+        disabled={busy}
+        onClick={archive}
+      >
+        {archived ? <ArchiveRestore /> : <Archive />}
+      </button>
+    </div>
   )
 }
 
@@ -579,7 +600,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const [filteredFolds, setFilteredFolds] = useState<Status[]>(saved?.filteredFolds ?? [])
   const [limits, setLimits] = useState<Partial<Record<Status, number>>>(saved?.limits ?? {})
   const [expanded, expand] = useState(saved?.expanded ?? false)
-  const [list, setList] = useState(saved?.list ?? defaultList)
+  const [view, setView] = useState<BugBoardView['view']>(saved?.view ?? defaultView)
   const [query, search] = useState(saved?.query ?? '')
   const [priority, filter] = useState(saved?.priority ?? '')
   const [error, setError] = useState('')
@@ -589,6 +610,8 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const [renaming, setRenaming] = useState(false)
   const [help, showHelp] = useState(false)
 
+  const archived = view === 'archived'
+  const list = view !== 'board'
   const bugs = data?.bugs ?? []
   const term = bugSearchTerm(query)
   const filtering = !!(term || priority)
@@ -601,19 +624,20 @@ export default function BugBoard({ project, board }: { project: string; board: B
     return matchesBug(bug, term)
   }
   const shown = bugs.filter(matchesFilters)
+  const states: readonly Status[] = archived ? ['archived'] : boardStatuses
   const groups = states.map((status) => ({ status, items: shown.filter((b) => b.status === status) }))
   const ordered = groups.flatMap((group) => group.items)
   const active = ordered.find((b) => b.id === selected)
   const current = detail?.id === active?.id ? detail : undefined
   const index = ordered.findIndex((item) => item === active)
   const workers = offline ? [] : (data?.listeners ?? [])
-  const sessions = [...new Set([...workers, ...bugs.flatMap((b) => (b.session ? [b.session] : []))])]
+  const sessions = [...new Set([...workers, ...(data?.claimed ?? [])])]
 
   useLayoutEffect(() => {
     views.set(board.id, {
-      list, query, priority, normalFolds, filteredFolds, limits, selected, expanded, scroll: scroll.current,
+      view, query, priority, normalFolds, filteredFolds, limits, selected, expanded, scroll: scroll.current,
     })
-  }, [views, board.id, list, query, priority, normalFolds, filteredFolds, limits, selected, expanded])
+  }, [views, board.id, view, query, priority, normalFolds, filteredFolds, limits, selected, expanded])
 
   useEffect(() => {
     if (data && selected && !data.bugs.some(bug => bug.id === selected)) {
@@ -628,11 +652,11 @@ export default function BugBoard({ project, board }: { project: string; board: B
     let timer = 0
     async function poll() {
       try {
-        const response = term
+        const response = term || archived
           ? await remote.request([...path, 'search'], {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ term: query }),
+              body: JSON.stringify({ term: query, archived }),
               signal,
             })
           : await remote.request(path, { signal })
@@ -653,7 +677,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
       controller.abort()
       clearTimeout(timer)
     }
-  }, [project, board.id, refresh, query])
+  }, [project, board.id, refresh, query, archived])
 
   useEffect(() => {
     if (!active || editing) return
@@ -743,12 +767,17 @@ export default function BugBoard({ project, board }: { project: string; board: B
       requestFocus(active.id)
     }
   }
-  function switchView(next: boolean) {
-    if (list === next) return
-    open(active?.id)
+  function switchView(next: BugBoardView['view']) {
+    if (busy || view === next) return
+    if (archived || next === 'archived') {
+      setData(undefined)
+      setDetail(undefined)
+      select(undefined)
+      setError('')
+    } else open(active?.id)
     expand(false)
-    setList(next)
-    localStorage.setItem('bugs.view', next ? 'list' : 'board')
+    setView(next)
+    if (next !== 'archived') localStorage.setItem('bugs.view', next)
   }
   function resetResults() {
     setFilteredFolds([])
@@ -803,6 +832,32 @@ export default function BugBoard({ project, board }: { project: string; board: B
       navigate(offset)
     }
   }
+  async function archiveBugs(items: Summary[]) {
+    if (busy) return
+    setBusy(true)
+    setError('')
+    try {
+      const targets = items.map(({ id, version }) => ({ id, version }))
+      await remote.request([...path, 'archive'], {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ archived: !archived, bugs: targets }),
+      })
+      const ids = new Set(targets.map((item) => item.id))
+      setData((data) => data && { ...data, bugs: data.bugs.filter((item) => !ids.has(item.id)) })
+      if (selected && ids.has(selected)) {
+        select(undefined)
+        setDetail(undefined)
+        expand(false)
+      }
+      canvas.toast(archived ? '已移回「已完成」' : `已归档 ${ids.size} 条问题`)
+    } catch (e) {
+      canvas.toast((e as Error).message)
+    } finally {
+      setBusy(false)
+      reload((n) => n + 1)
+    }
+  }
   async function removeBug(bug: Bug) {
     if (busy || !(await workspace.confirmBugDeletion(board.name, `#${bug.id} ${bug.title}`))) return
     setBusy(true)
@@ -837,7 +892,8 @@ export default function BugBoard({ project, board }: { project: string; board: B
         })
       ).json()
       const matches = matchesFilters(saved)
-      if (matches) fold(folded.filter((s) => s !== saved.status))
+      if (archived) canvas.toast(`问题 #${saved.id} 已提交至「待核查」`)
+      else if (matches) fold(folded.filter((s) => s !== saved.status))
       else canvas.toast(`问题 #${saved.id} 已提交，清除筛选后可查看`)
       setDetail(undefined)
       open(editing === 'create' || !matches ? undefined : saved.id)
@@ -902,13 +958,17 @@ export default function BugBoard({ project, board }: { project: string; board: B
       </div>
       {offline && <p role="alert">{offline}</p>}
       <div className="bug-tools bug-line">
-        <button aria-pressed={!list} onClick={() => switchView(false)}>
+        <button aria-pressed={view === 'board'} onClick={() => switchView('board')}>
           <Columns3 />
           看板
         </button>
-        <button aria-pressed={list} onClick={() => switchView(true)}>
+        <button aria-pressed={view === 'list'} onClick={() => switchView('list')}>
           <List />
           列表
+        </button>
+        <button aria-pressed={archived} onClick={() => switchView('archived')}>
+          <Archive />
+          已归档
         </button>
         <div className="spacer" />
         <label className="bug-line">
@@ -968,6 +1028,17 @@ export default function BugBoard({ project, board }: { project: string; board: B
                         {heading}
                       </button>
                     ) : heading}
+                    {status === 'done' && items.length > 0 && (
+                      <button
+                        className="archive-all"
+                        title={`归档${filtering ? '匹配的' : '本看板全部'} ${items.length} 条已完成问题`}
+                        disabled={busy || searching}
+                        onClick={() => void archiveBugs(items)}
+                      >
+                        <Archive />
+                        {filtering ? '归档匹配项' : '一键归档'}
+                      </button>
+                    )}
                   </h3>
                   {!collapsed && (
                     <div className="bug-rows">
@@ -977,6 +1048,8 @@ export default function BugBoard({ project, board }: { project: string; board: B
                           bug={b}
                           selected={b.id === active?.id}
                           open={() => open(b.id === active?.id ? undefined : b.id)}
+                          busy={busy}
+                          archive={() => void archiveBugs([b])}
                         />
                       ))}
                       {items.length > limit && (
@@ -994,6 +1067,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
                           添加问题
                         </button>
                       )}
+                      {archived && data && !bugs.length && !filtering && <p>暂无已归档的问题</p>}
                     </div>
                   )}
                 </section>
@@ -1014,6 +1088,16 @@ export default function BugBoard({ project, board }: { project: string; board: B
               <b>#{active.id}</b>
               <span className={active.status}>{labels[active.status]}</span>
               <div className="spacer" />
+              {(active.status === 'done' || active.status === 'archived') && (
+                <button
+                  title={archived ? '移回已完成' : '归档问题'}
+                  disabled={busy}
+                  onClick={() => void archiveBugs([active])}
+                >
+                  {archived ? <ArchiveRestore /> : <Archive />}
+                  {archived ? '取消归档' : '归档'}
+                </button>
+              )}
               {current?.status === 'blocked' && current.version === active.version && (
                 <button
                   title="删除问题"
@@ -1024,7 +1108,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
                   <Trash2 />
                 </button>
               )}
-              {current &&
+              {current && !archived &&
                 (['pending', 'blocked'].includes(current.status) ? (
                   <button
                     aria-label="编辑问题"

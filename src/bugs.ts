@@ -35,7 +35,8 @@ export const report = z.object({
     .default([]),
 })
 export type Report = z.infer<typeof report>
-export type Status = 'pending' | 'working' | 'blocked' | 'done'
+export const boardStatuses = ['pending', 'working', 'blocked', 'done'] as const
+export type Status = (typeof boardStatuses)[number] | 'archived'
 export type Activity = {
   time: number
   message: string

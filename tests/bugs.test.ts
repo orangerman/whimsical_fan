@@ -145,6 +145,57 @@ test('Bug queue isolates projects and rejects stale reports, competing claims an
   assert.equal(reopened.history.length, 7)
 })
 
+test('Archiving is atomic, board-scoped and reversible without losing repairs or attachments', async (t) => {
+  const { url, headers, call, list } = await fixture(t)
+  const boards = url + '/boards'
+  const scope = boards + '/1'
+  const send = (path: string, body: object) =>
+    fetch(path, { method: 'POST', headers, body: JSON.stringify(body) })
+  const archive = (bugs: object[], archived = true) => send(scope + '/archive', { bugs, archived })
+  const attachments = [{ name: 'test.log', data: 'data:text/plain;base64,YQ==' }]
+  const report = { title: '支付失败', description: '重复扣款', attachments }
+  const complete = async (board: number) => {
+    const bug = await (await send(boards + '/' + board, { report })).json()
+    const worker = { board, id: bug.id, session: 'dev' }
+    const claim = call('claim_bug', { ...worker, version: bug.version })
+    const done = call('update_bug', {
+      ...worker, version: claim.version, status: 'done', message: '修复', passed: true, tests: '回归通过',
+    })
+    return { id: done.id, version: done.version }
+  }
+  const first = await complete(1)
+  const second = await complete(1)
+  const otherBoard = await (await send(boards, { name: '其他看板' })).json()
+  const other = await complete(otherBoard.id)
+  const pending = await (await send(scope, { report })).json()
+  const before = call('get_bug', first)
+  assert.equal((await fetch(scope + '/archive', { method: 'POST' })).status, 401)
+  assert.equal((await archive([])).status, 400)
+  assert.equal((await archive([{ id: pending.id, version: pending.version }])).status, 409)
+  assert.equal((await archive([first, other])).status, 409)
+  assert.equal((await archive([first, { ...second, version: second.version - 1 }])).status, 409)
+  assert.deepEqual(call('get_bug', first), before)
+  assert.equal((await archive([first, second])).status, 204)
+  assert.equal((await archive([first])).status, 409)
+  assert.deepEqual((await list()).bugs.map((b) => b.id), [pending.id, other.id])
+  assert.deepEqual(call('list_bugs', { board: 1 }).bugs.map((b) => b.id), [pending.id])
+  assert.deepEqual(call('list_bugs', { status: 'archived' }).bugs.map((b) => b.id), [second.id, first.id])
+  const search = async (archived: boolean) =>
+    (await send(scope + '/search', { term: '扣款', archived })).json()
+  assert.deepEqual((await search(false)).bugs.map((b) => b.id), [pending.id])
+  assert.deepEqual((await search(true)).bugs.filter((b) => b.matches).map((b) => b.id), [second.id, first.id])
+  const detail = await (await fetch(scope + '/' + first.id, { headers })).json()
+  assert.equal(detail.version, first.version + 1)
+  assert.deepEqual(detail.history, before.history)
+  assert.deepEqual(detail.attachments, attachments)
+  assert.equal((await archive([{ id: first.id, version: detail.version }], false)).status, 204)
+  assert.deepEqual(call('get_bug', first), { ...before, version: first.version + 2 })
+  assert.deepEqual(call('list_bugs', { board: 1, status: 'done' }).bugs.map((b) => b.id), [first.id])
+  call('claim_bug', { board: 1, id: pending.id, version: pending.version, session: 'dev' })
+  assert.deepEqual((await search(true)).claimed, ['dev'])
+  assert.deepEqual((await search(false)).claimed, ['dev'])
+})
+
 test('Only the current version of a blocked bug can be deleted from its own board', async (t) => {
   const { url, headers, call } = await fixture(t)
   const scope = url + '/boards/1'

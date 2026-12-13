@@ -220,8 +220,38 @@
 .bugs .done {
   --state: var(--green);
 }
+.bugs .archived {
+  --state: var(--sub);
+}
 .bugs .blocked {
   --state: #ec9e41;
+}
+.archive-all {
+  margin-left: auto;
+  gap: 4px;
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--sub);
+}
+.bug-entry {
+  position: relative;
+}
+.bug-entry > button:last-child {
+  position: absolute;
+  right: 6px;
+  bottom: 7px;
+  width: 28px;
+  color: var(--sub);
+}
+.bug-entry > button:last-child:hover,
+.archive-all:hover {
+  color: var(--blue);
+}
+.bugs .archive-all svg,
+.bug-entry > button:last-child svg {
+  width: 15px;
+  height: 15px;
 }
 
 .bug-card {
@@ -262,6 +292,13 @@
   grid-column: 3;
   align-self: start;
   justify-self: end;
+}
+.bug-columns .bug-entry time {
+  padding-right: 26px;
+}
+.bug-columns .bug-entry strong {
+  grid-column: 1 / -1;
+  padding-right: 36px;
 }
 .bug-card:hover {
   background: var(--raised);
@@ -311,6 +348,9 @@
   grid-row: 1;
   justify-self: center;
 }
+.bug-list:has(.bug-entry) .bug-card {
+  padding-right: 42px;
+}
 .bug-list time,
 .bug-list .issue-author {
   text-align: right;
@@ -325,6 +365,11 @@
   }
   .bug-list .bug-card i {
     grid-column: 3;
+  }
+}
+@container (max-width: 1020px) {
+  .bug-columns .archive-all svg {
+    display: none;
   }
 }
 .bug-card i,
@@ -893,5 +938,16 @@
   }
   .detail-top button {
     padding: 0 3px;
+  }
+}
+@container (max-width: 540px) {
+  .bug-tools {
+    flex-wrap: wrap;
+    height: auto;
+    padding-bottom: 6px;
+  }
+  .bug-tools .spacer {
+    flex-basis: 100%;
+    height: 0;
   }
 }

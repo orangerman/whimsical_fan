@@ -17,7 +17,7 @@ export type BoardRequest = BoardAction & {
 }
 export type BugBoardInfo = { id: number; name: string }
 export type BugBoardView = {
-  list: boolean
+  view: 'board' | 'list' | 'archived'
   query: string
   priority: string
   normalFolds: Status[]
