@@ -33,7 +33,7 @@ class BugBoardBoundary extends Component<{ children: ReactNode }> {
     if (!this.state.failed) return this.props.children
     return (
       <div className="bug-load-error" role="alert">
-        <p>Bug 看板加载失败</p>
+        <p>问题看板加载失败</p>
         <button className="primary" onClick={() => location.reload()}>重新加载</button>
         <button onClick={() => workspace.showBugs()}>返回画板</button>
       </div>
@@ -245,7 +245,7 @@ function BoardDialog({ request }: { request: BoardRequest }) {
   const input = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState(request.name)
   const { subject } = request
-  const bugBoard = subject === 'Bug 看板'
+  const bugBoard = subject === '问题看板'
   const name = bugBoard ? value.trim() : value.trim().replace(/\.board\.json$/i, '').trim()
   const deleting = request.kind === 'delete'
   const action = { delete: '永久删除', copy: '另存为', create: '新建' }[request.kind]
@@ -296,7 +296,7 @@ function BoardDialog({ request }: { request: BoardRequest }) {
             ref={input}
             value={value}
             onChange={event => setValue(event.target.value)}
-            aria-label={bugBoard ? 'Bug 看板名称' : '画板文件名'}
+            aria-label={bugBoard ? '问题看板名称' : '画板文件名'}
             placeholder={'输入' + subject + '名称'}
             maxLength={bugBoard ? 80 : undefined}
           />
@@ -316,7 +316,7 @@ function App() {
   const showing = b.presentation >= 0
   const bugs = workspace.bugBoard
   useEffect(() => {
-    document.title = bugs ? bugs.name + ' · Bug 看板' : b.scene.name + ' · 画板'
+    document.title = bugs ? bugs.name + ' · 问题看板' : b.scene.name + ' · 画板'
   }, [b.scene.name, bugs])
   useEffect(() => {
     function close(e: KeyboardEvent) {

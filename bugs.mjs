@@ -116,7 +116,7 @@ function read(db, id, withFiles = false, board) {
     FROM bugs WHERE id=?`,
     )
     .get(id)
-  if (!row || (board !== undefined && row.board !== board)) fail(404, 'Bug 不存在')
+  if (!row || (board !== undefined && row.board !== board)) fail(404, '问题不存在')
   return {
     ...row,
     ...JSON.parse(row.report),

@@ -446,7 +446,7 @@ function Editor({
         </label>
         <button className="report-cancel" type="button" onClick={close} disabled={busy}>取消</button>
         <button className="primary" disabled={busy || reading}>
-          {busy ? '保存中…' : bug ? '保存并提交' : '提交 Bug'}
+          {busy ? '保存中…' : bug ? '保存并提交' : '提交问题'}
         </button>
       </div>
     </form>
@@ -725,7 +725,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
         >
           <ArrowLeft />
         </button>
-        <span>Bug 看板　/</span>
+        <span>问题看板　/</span>
         {renaming ? (
           <BugBoardRename board={board} close={() => setRenaming(false)} />
         ) : (
@@ -751,7 +751,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
 
         <button className="primary" onClick={create}>
           <Plus />
-          新建 Bug
+          新建问题
         </button>
       </div>
       {offline && <p role="alert">{offline}</p>}
@@ -941,7 +941,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
         <ReportDialog close={closeDialog}>
           <div className="bug-line detail-top">
             <BugIcon />
-            <b id="report-title">{editing === 'create' ? '新建 Bug' : '编辑问题'}</b>
+            <b id="report-title">{editing === 'create' ? '新建问题' : '编辑问题'}</b>
             <div className="spacer" />
             <button aria-label="关闭" onClick={closeDialog}>
               <X />

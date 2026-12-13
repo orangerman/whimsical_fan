@@ -302,7 +302,7 @@ export function BugBoardRename({ board, close }: { board: BugBoardInfo; close: (
   return (
     <RenameInput
       name={board.name}
-      label="Bug 看板名称"
+      label="问题看板名称"
       maxLength={80}
       onFinish={name => {
         close()
@@ -374,7 +374,7 @@ export function Header() {
           <button onClick={() => {
             if (workspace.bugBoards.length) workspace.showBugs(workspace.bugBoards[0])
             else void workspace.createBugBoard()
-          }}>Bug 看板</button>
+          }}>问题看板</button>
         )}
         {b.timerEnd > 0 && <button onClick={() => b.toggle('timer')}>{formatTimer(b.remaining)}</button>}
         <em />
@@ -409,9 +409,9 @@ function BugBoardFiles() {
   return (
     <>
       <strong>
-        Bug 看板
+        问题看板
         <span>
-          <Btn label="新建 Bug 看板" icon="plus" size={16} onClick={() => workspace.createBugBoard()} />
+          <Btn label="新建问题看板" icon="plus" size={16} onClick={() => workspace.createBugBoard()} />
           <Btn label="刷新看板" icon="rotate" size={15} onClick={() => workspace.refresh()} />
         </span>
       </strong>
@@ -432,13 +432,13 @@ function BugBoardFiles() {
                 <span>{item.name}</span>
               </button>
               <Btn
-                label={'重命名 Bug 看板「' + item.name + '」'}
+                label={'重命名问题看板「' + item.name + '」'}
                 icon="draw"
                 size={15}
                 onClick={() => setRenaming(item.id)}
               />
               <Btn
-                label={'删除 Bug 看板「' + item.name + '」'}
+                label={'删除问题看板「' + item.name + '」'}
                 icon="delete"
                 size={15}
                 onClick={() => workspace.removeBugBoard(item)}
