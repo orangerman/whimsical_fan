@@ -40,7 +40,7 @@ import { BugAttachments, useAttachmentInput } from './BugAttachments.tsx'
 import { BugStatus, BugTools, Card, Person, Popover, Priority, PrioritySelect, labels } from './BugViews.tsx'
 import { BugBoardRename } from './Chrome.tsx'
 import { board as canvas } from './board.ts'
-import { workspace, type BoardStatus, type BugBoardInfo, type BugBoardView } from './workspace.ts'
+import { workspace, type BoardStatus, type BugBoardInfo, type BugBoardView, type BugFields } from './workspace.ts'
 import { MissingBugResource, remote } from './remote.ts'
 import { CodeText } from './code.tsx'
 import type { Bug, Report, Summary, Status } from './bugs.ts'
@@ -60,6 +60,22 @@ type BoardData = { bugs: Summary[]; listeners: string[]; claimed: string[]; term
 type ArchiveTarget = Pick<Summary, 'id' | 'version'>
 type LeavingDetail = { bug: Summary; expanded: boolean }
 const defaultView = localStorage.getItem('bugs.view') === 'list' ? 'list' : 'board'
+
+function readFields(key: string): BugFields {
+  let stored: Partial<BugFields> | null
+  try {
+    stored = JSON.parse(localStorage.getItem(key) ?? 'null')
+  } catch {
+    stored = null
+  }
+  return {
+    time: stored?.time !== false,
+    reporter: stored?.reporter !== false,
+    preview: stored?.preview !== false,
+    branch: stored?.branch !== false,
+    tint: stored?.tint !== false,
+  }
+}
 
 function composing(event: KeyboardEvent) {
   return event.nativeEvent.isComposing || event.keyCode === 229
@@ -607,9 +623,8 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const [priority, setPriority] = useState(saved?.priority ?? '')
   const [reporter, setReporter] = useState(saved?.reporter ?? '')
   const [sort, setSort] = useState<BugBoardView['sort']>(saved?.sort ?? 'newest')
-  const [visible, setVisible] = useState(saved?.fields ?? {
-    time: true, reporter: true, preview: true, branch: true, tint: true,
-  })
+  const fieldsKey = `bugs.fields.${project}.${board.id}`
+  const [visible, setVisible] = useState(() => saved?.fields ?? readFields(fieldsKey))
   const [columns, setColumns] = useState<BoardStatus[]>(saved?.columns ?? [...boardStatuses])
   const [collapsed, setCollapsed] = useState<Status[]>(saved?.collapsed ?? [])
   const [dragging, setDragging] = useState<BoardStatus>()
@@ -840,6 +855,14 @@ export default function BugBoard({ project, board }: { project: string; board: B
     setView(next)
     if (next !== 'archived') localStorage.setItem('bugs.view', next)
   }
+  function changeFields(next: BugFields) {
+    setVisible(next)
+    try {
+      localStorage.setItem(fieldsKey, JSON.stringify(next))
+    } catch {
+      canvas.toast('显示属性已更改，但无法保存到浏览器')
+    }
+  }
   function filter(nextPriority: string, nextReporter: string, nextQuery: string) {
     setPriority(nextPriority)
     setReporter(nextReporter)
@@ -1065,7 +1088,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
       <BugTools
         view={view} switchView={switchView} priority={priority} reporter={reporter} query={query}
         filter={filter} reporters={[...new Set(bugs.map(bug => bug.reporter))]}
-        sort={sort} setSort={setSort} fields={visible} setFields={setVisible} searching={searching}
+        sort={sort} setSort={setSort} fields={visible} setFields={changeFields} searching={searching}
         count={shown.length} create={create} busy={busy}
         resetColumns={() => { setColumns([...boardStatuses]); setCollapsed([]) }}
       />
