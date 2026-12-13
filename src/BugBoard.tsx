@@ -34,7 +34,7 @@ import { workspace, type BugBoardInfo } from './workspace.ts'
 import { remote } from './remote.ts'
 import { CodeText } from './code.tsx'
 import type { Bug, Report, Summary, Status } from './bugs.ts'
-import { attachmentBytes } from './bugs.ts'
+import { attachmentBytes, bugSearchTerm, matchesBug } from './bugs.ts'
 
 const labels = { pending: '待核查', working: '处理中', blocked: '待补充', done: '已完成' }
 const states = Object.keys(labels) as Status[]
@@ -47,7 +47,7 @@ const descriptions = {
   actual: '实际结果',
 } as const
 const fields = Object.keys(descriptions) as (keyof typeof descriptions)[]
-type BoardData = { bugs: Summary[]; listeners: string[] }
+type BoardData = { bugs: Summary[]; listeners: string[]; term: string }
 
 function pretty(value: string) {
   // Reformat whitespace only. Parsing and re-serializing would round large order IDs.
@@ -538,7 +538,8 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const [selected, select] = useState<number>()
   const [detail, setDetail] = useState<Bug>()
   const [editing, edit] = useState<'create' | 'edit'>()
-  const [folded, fold] = useState<Status[]>([])
+  const [normalFolds, setNormalFolds] = useState<Status[]>([])
+  const [filteredFolds, setFilteredFolds] = useState<Status[]>([])
   const [limits, setLimits] = useState<Partial<Record<Status, number>>>({})
   const [expanded, expand] = useState(false)
   const [list, setList] = useState(() => localStorage.getItem('bugs.view') === 'list')
@@ -552,12 +553,17 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const [help, showHelp] = useState(false)
 
   const bugs = data?.bugs ?? []
-  const term = query.trim().replace(/^#/, '').toLowerCase()
-  const shown = bugs.filter(
-    (b) =>
-      (!priority || priority === b.priority) &&
-      ('BUG-' + b.id + ' ' + b.title + ' ' + b.reporter + ' ' + b.endpoint).toLowerCase().includes(term),
-  )
+  const term = bugSearchTerm(query)
+  const filtering = !!(term || priority)
+  const folded = filtering ? filteredFolds : normalFolds
+  const fold = filtering ? setFilteredFolds : setNormalFolds
+  const searching = !!term && term !== data?.term
+  function matchesFilters(bug: Summary | Bug) {
+    if (priority && priority !== bug.priority) return false
+    if (data?.term === term && 'matches' in bug) return bug.matches
+    return matchesBug(bug, term)
+  }
+  const shown = bugs.filter(matchesFilters)
   const groups = states.map((status) => ({ status, items: shown.filter((b) => b.status === status) }))
   const ordered = groups.flatMap((group) => group.items)
   const active = ordered.find((b) => b.id === selected)
@@ -567,25 +573,35 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const sessions = [...new Set([...workers, ...bugs.flatMap((b) => (b.session ? [b.session] : []))])]
 
   useEffect(() => {
-    let cancelled = false
+    const controller = new AbortController()
+    const { signal } = controller
     let timer = 0
     async function poll() {
       try {
-        const result = await (await remote.request(path)).json()
-        if (cancelled) return
-        setData(result)
+        const response = term
+          ? await remote.request([...path, 'search'], {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ term: query }),
+              signal,
+            })
+          : await remote.request(path, { signal })
+        const result = await response.json()
+        if (signal.aborted) return
+        setData({ ...result, term })
         setOffline('')
       } catch (e) {
-        if (!cancelled) setOffline((e as Error).message)
+        if (!signal.aborted) setOffline((e as Error).message)
       }
-      if (!cancelled) timer = window.setTimeout(poll, 3000)
+      if (!signal.aborted) timer = window.setTimeout(poll, 3000)
     }
-    void poll()
+    if (term) timer = window.setTimeout(poll, 150)
+    else void poll()
     return () => {
-      cancelled = true
+      controller.abort()
       clearTimeout(timer)
     }
-  }, [project, board.id, refresh])
+  }, [project, board.id, refresh, query])
 
   useEffect(() => {
     if (!active || editing) return
@@ -635,6 +651,10 @@ export default function BugBoard({ project, board }: { project: string; board: B
     expand(false)
     setList(next)
     localStorage.setItem('bugs.view', next ? 'list' : 'board')
+  }
+  function resetResults() {
+    setFilteredFolds([])
+    setLimits({})
   }
   function create() {
     if (busy) return
@@ -686,13 +706,11 @@ export default function BugBoard({ project, board }: { project: string; board: B
           body: JSON.stringify(input),
         })
       ).json()
-      if (editing) {
-        search('')
-        filter('')
-      }
-      fold(folded.filter((s) => s !== saved.status))
+      const matches = matchesFilters(saved)
+      if (matches) fold(folded.filter((s) => s !== saved.status))
+      else canvas.toast(`问题 #${saved.id} 已提交，清除筛选后可查看`)
       setDetail(undefined)
-      open(editing === 'create' ? undefined : saved.id)
+      open(editing === 'create' || !matches ? undefined : saved.id)
       edit(undefined)
       reload((n) => n + 1)
     } catch (e) {
@@ -782,7 +800,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
             value={query}
             onChange={(e) => {
               search(e.target.value)
-              setLimits({})
+              resetResults()
             }}
           />
         </label>
@@ -793,7 +811,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
             value={priority}
             onChange={(e) => {
               filter(e.target.value)
-              setLimits({})
+              resetResults()
             }}
           >
             <option value="">优先级</option>
@@ -805,7 +823,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
       </div>
       <div className={'bug-body ' + (list ? 'inbox' : 'kanban') + (active ? ' picked' : '')}>
         <div className="bug-area" inert={!!active && expanded}>
-          {!data ? <p>加载中…</p> : !shown.length && (priority || query) ? <p>没有匹配的问题</p> : null}
+          {!data ? <p>加载中…</p> : !shown.length && filtering ? <p>{searching ? '搜索中…' : '没有匹配的问题'}</p> : null}
           <div className={list ? 'bug-list' : 'bug-columns'}>
             {groups.map(({ status, items }) => {
               const collapsed = list && folded.includes(status)

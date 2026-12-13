@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import express from 'express'
 import { z } from 'zod'
-import { report } from './src/bugs.ts'
+import { bugSearchTerm, matchesBug, report } from './src/bugs.ts'
 
 const project = z.string().min(1).describe('Exact server workspace project name')
 const id = z.number().int().positive()
@@ -97,15 +97,23 @@ function checkBoard(db, board) {
     fail(404, '看板不存在')
 }
 
-function list(db, status, board) {
-  const bugs = db
-    .prepare(
-      `SELECT id,board,version,created,status,session,
+function list(db, status, board, term = '') {
+  const query = db.prepare(
+    `SELECT id,board,version,created,status,session,
     report->>'title' title,report->>'priority' priority,report->>'reporter' reporter,
     report->>'method' method,report->>'endpoint' endpoint,history->>'$[#-1].message' message
+    ${term ? ",report->>'description' description,report->>'request' request" : ''}
     FROM bugs WHERE (? IS NULL OR status=?) AND (? IS NULL OR board=?) ORDER BY id DESC`,
-    )
-    .all(status ?? null, status ?? null, board ?? null, board ?? null)
+  )
+  const params = [status ?? null, status ?? null, board ?? null, board ?? null]
+  if (!term) return { bugs: query.all(...params) }
+
+  // Search full reports one row at a time, keeping request bodies out of board summaries.
+  const bugs = []
+  for (const row of query.iterate(...params)) {
+    const { description, request, ...summary } = row
+    bugs.push({ ...summary, matches: matchesBug(row, term) })
+  }
   return { bugs }
 }
 function read(db, id, withFiles = false, board) {
@@ -281,14 +289,19 @@ export function bugRoutes(router) {
     )
     res.sendStatus(deleted.changes ? 204 : 404)
   })
-  router.get([root, scoped], (req, res) => {
+  function sendList(res, term = '') {
     const { folder, board } = res.locals
     res.json(
       database(folder, (db) => {
         checkBoard(db, board)
-        return { ...list(db, undefined, board), listeners: active(folder, board) }
+        return { ...list(db, undefined, board, term), listeners: active(folder, board) }
       }),
     )
+  }
+  router.get([root, scoped], (req, res) => sendList(res))
+  router.post(scoped + '/search', express.json({ limit: '1mb' }), (req, res) => {
+    if (typeof req.body?.term !== 'string') return res.sendStatus(400)
+    sendList(res, bugSearchTerm(req.body.term))
   })
   router.param('id', (req, res, next, value) => {
     const parsed = z.coerce.number().int().positive().safeParse(value)
