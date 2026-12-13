@@ -385,7 +385,8 @@ export const Node = memo(function Node({
         alt={text}
       />
     )
-  else if (type === 'video') content = <video className="full" src={i.src} controls />
+  else if (type === 'video')
+    content = <video className={i.locked ? 'full' : 'full movable-video'} src={i.src} controls />
   else if (type === 'file' || type === 'link')
     content = (
       <div className="full wire-label file" style={base}>

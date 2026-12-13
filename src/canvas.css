@@ -44,6 +44,10 @@
 .node-note {
   box-shadow: 0 2px 7px #13213325;
 }
+.stage[data-tool='select'] .movable-video:not(:fullscreen):hover {
+  cursor: grab;
+  outline: 1px solid var(--blue);
+}
 .code-label {
   position: absolute;
   right: 6px;

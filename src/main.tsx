@@ -69,6 +69,7 @@ function Stage() {
   const { x, y, z } = b.view
   const step = 12 * z * (z < 0.16 ? 8 : z < 0.3 ? 4 : z < 0.6 ? 2 : 1)
   const showing = b.presentation >= 0
+  const activeTool = showing ? undefined : b.tool
   const slide = showing ? b.presentingSlides[b.presentation] : undefined
   useLayoutEffect(() => {
     const el = ref.current!
@@ -170,6 +171,7 @@ function Stage() {
   return (
     <div
       className={'stage ' + (b.showGrid && !showing ? 'dotted ' : '') + b.mode}
+      data-tool={activeTool}
       ref={ref}
       style={dotStyle}
       role="application"
@@ -178,8 +180,10 @@ function Stage() {
         if ((e.target as Element).closest('a')) e.preventDefault()
       }}
       onPointerDown={(e) => {
-        if (b.presentation < 0 && !(e.target as Element).closest('.editor,video,.no-drag'))
-          input.current?.focus({ preventScroll: true })
+        const target = e.target as Element
+        // Native controls consume their own presses. A press on the picture returns focus to the canvas.
+        if (target instanceof HTMLVideoElement && (activeTool !== 'select' || target.matches(':fullscreen'))) return
+        if (!showing && !target.closest('.editor, .no-drag')) input.current?.focus({ preventScroll: true })
         down(e)
       }}
       onPointerMove={move}
