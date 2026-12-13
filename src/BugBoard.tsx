@@ -6,7 +6,6 @@ import {
   Bug as BugIcon,
   Image as ImageIcon,
   SquareTerminal,
-  TriangleAlert,
   Upload,
   UserRound,
   Check,
@@ -36,7 +35,7 @@ import {
 } from 'lucide-react'
 import './bugs.css'
 import { BugAttachments, useAttachmentInput } from './BugAttachments.tsx'
-import { BugStatus, BugTools, Card, Person, Popover, Priority, labels, priorities } from './BugViews.tsx'
+import { BugStatus, BugTools, Card, Person, Popover, Priority, PrioritySelect, labels } from './BugViews.tsx'
 import { BugBoardRename } from './Chrome.tsx'
 import { board as canvas } from './board.ts'
 import { workspace, type BoardStatus, type BugBoardInfo, type BugBoardView } from './workspace.ts'
@@ -48,7 +47,6 @@ import { boardStatuses, bugSearchTerm, matchesBug, report as reportSchema, statu
 const inboxOrder: BoardStatus[] = ['blocked', 'working', 'pending', 'done']
 const pageSize = 5
 const defaultPriority = 'P2'
-const priorityOptions = priorities.map(p => <option key={p}>{p}</option>)
 const descriptions = {
   description: '问题描述',
   steps: '复现步骤',
@@ -435,10 +433,7 @@ function ReportDialog({
         </label>
         <label>
           优先级
-          <TriangleAlert />
-          <select name="priority" defaultValue={bug?.priority || defaultPriority}>
-            {priorityOptions}
-          </select>
+          <PrioritySelect defaultValue={bug?.priority || defaultPriority} />
         </label>
         <button className="report-cancel" type="button" onClick={requestClose} disabled={busy}>取消</button>
         <button className="primary" disabled={busy || reading}>
@@ -850,7 +845,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
       requestFocus('detail')
       return
     }
-    if (target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) return
+    if (target instanceof Element && target.closest('select, textarea')) return
     if (key === 'Escape' && active) {
       event.preventDefault()
       open()
@@ -1081,10 +1076,11 @@ export default function BugBoard({ project, board }: { project: string; board: B
                                 if (e.key === 'Escape' && !composing(e) && !busy) setQuick('')
                               }} />
                             <div className="bug-line">
-                              <select name="priority" aria-label="优先级" className={'bug-priority ' + quickPriority}
-                                disabled={busy} value={quickPriority} onChange={e => setQuickPriority(e.target.value)}>
-                                {priorityOptions}
-                              </select>
+                              <PrioritySelect
+                                disabled={busy}
+                                value={quickPriority}
+                                onChange={e => setQuickPriority(e.target.value)}
+                              />
                               <span className="spacer" />
                               <button type="button" disabled={busy} onClick={resetQuick}>取消</button>
                               <button className="primary" disabled={busy || !title.trim()}>添加<CornerDownLeft /></button>

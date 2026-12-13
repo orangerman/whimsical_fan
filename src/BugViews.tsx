@@ -1,10 +1,11 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { createElement, useEffect, useRef, useState, type ReactNode, type SelectHTMLAttributes } from 'react'
 import {
   Archive,
   ArchiveRestore,
   ArrowUpDown,
   Bug as BugIcon,
   Check,
+  ChevronDown,
   Columns3,
   Eye,
   EyeOff,
@@ -29,7 +30,7 @@ export const labels = {
   done: '已完成',
   archived: '已归档',
 }
-export const priorities = ['P0', 'P1', 'P2', 'P3']
+const priorities = ['P0', 'P1', 'P2', 'P3']
 const fieldLabels = {
   preview: '截图预览',
   message: '最新动态',
@@ -63,6 +64,22 @@ export function Priority({ value }: { value: string }) {
       </span>
       {value}
     </span>
+  )
+}
+
+export function PrioritySelect(props: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <select {...props} name="priority" aria-label="优先级" className="priority-select">
+      <button type="button">
+        {createElement('selectedcontent')}
+        <ChevronDown />
+      </button>
+      {priorities.map((p) => (
+        <option key={p} value={p}>
+          <Priority value={p} />
+        </option>
+      ))}
+    </select>
   )
 }
 
