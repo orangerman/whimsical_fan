@@ -1,7 +1,8 @@
 import { Graph, layout } from '@dagrejs/dagre'
 import { isContainer, isFrame, isWire, kinds, notes, preset, type Kind } from './catalog.ts'
-import { anchor, endpoints, indexItems, moved, opposite, sceneBox } from './geometry.ts'
-import { center, contains, grid, uid, type End, type Item, type Point, type Style, type Side } from './types.ts'
+import { anchor, endpoints, indexItems, mindColumnGap, moved, opposite, sceneBox } from './geometry.ts'
+import { bounds, center, contains, grid, minus, plus, uid } from './types.ts'
+import type { Box, End, Item, Point, Side, Style } from './types.ts'
 
 export const lineHeight = 1.32
 export function textWidth(text: string, fontSize: number) {
@@ -365,31 +366,32 @@ export function layoutMind(items: Item[], node: Item) {
       if (!children.has(i.parent)) children.set(i.parent, [])
       children.get(i.parent)!.push(i)
     }
-  const heights = new Map<string, number>()
-  function measure(i: Item): number {
-    const kids = children.get(i.id) || []
-    const height = i.collapsed
-      ? i.h
-      : Math.max(
-          i.h,
-          kids.reduce((h, k) => h + measure(k) + 18, -18),
-        )
-    heights.set(i.id, height)
-    return height
+  const rowGap = 18
+  const offsets = new Map<string, Point>()
+  const visibleChildren = (i: Item) => (i.collapsed ? [] : children.get(i.id) || [])
+  function measure(i: Item): Box {
+    // Subtree bounds are relative to the node, including any descendants that turn back.
+    const boxes = [{ x: 0, y: 0, w: i.w, h: i.h }]
+    const kids = visibleChildren(i).map((child) => ({ child, box: measure(child) }))
+    for (const left of [true, false]) {
+      const side = kids.filter(({ child }) => !!child.flip === left)
+      const height = side.reduce((sum, { box }) => sum + box.h + rowGap, -rowGap)
+      // Keep the incoming line clear when children grow back towards the parent.
+      let y = i.parent && left !== !!i.flip ? i.h + rowGap : (i.h - height) / 2
+      for (const { child, box } of side) {
+        const x = left ? -mindColumnGap - box.w : i.w + mindColumnGap
+        offsets.set(child.id, minus({ x, y }, box))
+        boxes.push({ ...box, x, y })
+        y += box.h + rowGap
+      }
+    }
+    return bounds(boxes)
   }
   function position(i: Item) {
-    if (i.collapsed) return
-    const kids = children.get(i.id) || []
-    for (const left of [true, false]) {
-      const side = kids.filter((c) => !!c.flip === left)
-      let y = center(i).y - side.reduce((s, k) => s + heights.get(k.id)! + 18, -18) / 2
-      for (const k of side) {
-        const h = heights.get(k.id)!
-        const child = { ...k, x: left ? i.x - 96 - k.w : i.x + i.w + 96, y: y + (h - k.h) / 2 }
-        index.set(k.id, child)
-        position(child)
-        y += h + 18
-      }
+    for (const item of visibleChildren(i)) {
+      const child = { ...item, ...plus(i, offsets.get(item.id)!) }
+      index.set(child.id, child)
+      position(child)
     }
   }
   measure(root)
