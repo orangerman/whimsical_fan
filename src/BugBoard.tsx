@@ -259,7 +259,7 @@ function RequestFields({ bug }: { bug?: Bug }) {
   )
 }
 
-function Editor({
+function ReportDialog({
   close,
   bug,
   save,
@@ -274,6 +274,10 @@ function Editor({
 }) {
   const [submission] = useState(() => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'))
   const [files, setFiles] = useState(bug?.attachments || [])
+  const dialog = useRef<HTMLDialogElement>(null)
+  const discard = useRef<HTMLDialogElement>(null)
+  const form = useRef<HTMLFormElement>(null)
+  const initial = useRef<FormData>(null)
   const description = useRef<HTMLTextAreaElement>(null)
   const [expanded, setExpanded] = useState(!bug)
   const [dragging, setDragging] = useState(false)
@@ -284,6 +288,32 @@ function Editor({
   const [missingContent, setMissingContent] = useState(false)
   const [error, setError] = useState('')
   const message = error || (missingContent ? '请填写标题、问题描述或添加附件' : failure)
+
+  function hasChanges() {
+    const original = bug?.attachments ?? []
+    const current = currentFiles.current
+    if (queue.current.length || current.length !== original.length) return true
+    if (current.some((file, i) => file.name !== original[i].name || file.data !== original[i].data)) return true
+    return Array.from(new FormData(form.current!)).some(([name, value]) => value !== initial.current!.get(name))
+  }
+
+  useLayoutEffect(() => {
+    initial.current = new FormData(form.current!)
+    dialog.current!.showModal()
+    form.current!.querySelector<HTMLElement>('input[required], textarea[name=description]')?.focus()
+    function warn(e: BeforeUnloadEvent) {
+      if (hasChanges()) e.preventDefault()
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [])
+
+  function requestClose() {
+    if (busy) return
+    if (hasChanges()) discard.current!.showModal()
+    else close()
+  }
+
   function clearMissingContent(event: FormEvent<HTMLInputElement | HTMLTextAreaElement>) {
     if (missingContent && event.currentTarget.value.trim()) setMissingContent(false)
   }
@@ -335,8 +365,8 @@ function Editor({
       report: { ...data, attachments: files },
     })
   }
-  return (
-    <form onSubmit={submit} className="report">
+  const report = (
+    <form ref={form} onSubmit={submit} className="report">
       <label>
         <span>标题 {bug ? <em>*</em> : <small>（选填）</small>}</span>
         <input
@@ -454,38 +484,45 @@ function Editor({
             ))}
           </select>
         </label>
-        <button className="report-cancel" type="button" onClick={close} disabled={busy}>取消</button>
+        <button className="report-cancel" type="button" onClick={requestClose} disabled={busy}>取消</button>
         <button className="primary" disabled={busy || reading}>
           {busy ? '保存中…' : bug ? '保存并提交' : '提交问题'}
         </button>
       </div>
     </form>
   )
-}
 
-function ReportDialog({ close, children }: { close: () => void; children: React.ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useLayoutEffect(() => {
-    ref.current!.showModal()
-    ref.current!.querySelector<HTMLElement>('input[required], textarea[name=description]')?.focus()
-    function warn(e: BeforeUnloadEvent) {
-      e.preventDefault()
-    }
-    window.addEventListener('beforeunload', warn)
-    return () => window.removeEventListener('beforeunload', warn)
-  }, [])
   return (
-    <dialog
-      ref={ref}
-      className="bug-modal"
-      aria-labelledby="report-title"
-      onCancel={(e) => {
-        e.preventDefault()
-        close()
-      }}
-    >
-      {children}
-    </dialog>
+    <>
+      <dialog
+        ref={dialog}
+        className="bug-modal"
+        aria-labelledby="report-title"
+        onCancel={(e) => {
+          e.preventDefault()
+          requestClose()
+        }}
+      >
+        <div className="bug-line detail-top">
+          <BugIcon />
+          <b id="report-title">{bug ? '编辑问题' : '新建问题'}</b>
+          <div className="spacer" />
+          <button aria-label="关闭" onClick={requestClose} disabled={busy}>
+            <X />
+          </button>
+        </div>
+        {report}
+      </dialog>
+      <dialog ref={discard} className="board-dialog" aria-labelledby="discard-title">
+        <form method="dialog">
+          <h2 id="discard-title">放弃未提交的修改？</h2>
+          <div className="board-dialog-actions">
+            <button>继续编辑</button>
+            <button type="button" className="primary danger" onClick={close}>放弃修改</button>
+          </div>
+        </form>
+      </dialog>
+    </>
   )
 }
 
@@ -1018,17 +1055,13 @@ export default function BugBoard({ project, board }: { project: string; board: B
         )}
       </div>
       {editing && (
-        <ReportDialog close={closeDialog}>
-          <div className="bug-line detail-top">
-            <BugIcon />
-            <b id="report-title">{editing === 'create' ? '新建问题' : '编辑问题'}</b>
-            <div className="spacer" />
-            <button aria-label="关闭" onClick={closeDialog}>
-              <X />
-            </button>
-          </div>
-          <Editor close={closeDialog} bug={editing === 'edit' ? detail : undefined} busy={busy} save={save} failure={error} />
-        </ReportDialog>
+        <ReportDialog
+          close={closeDialog}
+          bug={editing === 'edit' ? detail : undefined}
+          busy={busy}
+          save={save}
+          failure={error}
+        />
       )}
     </div>
   )

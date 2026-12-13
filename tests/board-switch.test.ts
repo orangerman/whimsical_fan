@@ -37,7 +37,12 @@ test('Opening and creating a board lock the old canvas throughout file I/O and r
 
   const creating = workspace.create(false)
   assert.equal(workspace.opening, '')
-  workspace.request!.finish('C')
+  const request = workspace.request!
+  assert.ok(request.submit)
+  await assert.rejects(request.submit('A/B'), /文件名不能包含/)
+  assert.equal(workspace.opening, '')
+  await request.submit('C')
+  request.finish('C')
   await creating
   assert.equal(workspace.opening, '')
   assert.equal(workspace.active?.handle.name, 'C.board.json')
