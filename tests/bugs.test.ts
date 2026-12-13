@@ -31,6 +31,25 @@ async function fixture(t: import('node:test').TestContext) {
   return { folder, url, headers, post, list, call }
 }
 
+test('A description alone creates a searchable bug with optional reporter and priority', async (t) => {
+  const { url, headers } = await fixture(t)
+  const create = (report: object) =>
+    fetch(url + '/boards/1', { method: 'POST', headers, body: JSON.stringify({ report }) })
+  assert.equal((await create({ description: '   ' })).status, 400)
+  const description = '打开订单\n  页面空白'
+  const bug = await (await create({ description })).json()
+  assert.equal(bug.title, '打开订单 页面空白')
+  assert.equal(bug.description, description)
+  assert.equal(bug.reporter, '匿名')
+  assert.equal(bug.priority, 'P2')
+  const long = '长'.repeat(159) + '💡详情'
+  const custom = await (await create({ description: long, reporter: '小林', priority: 'P0' })).json()
+  assert.equal(custom.title, '长'.repeat(159))
+  assert.equal(custom.description, long)
+  assert.equal(custom.reporter, '小林')
+  assert.equal(custom.priority, 'P0')
+})
+
 test('Bug queue isolates projects and rejects stale reports, competing claims and unverified completions', async (t) => {
   const { folder, url, headers, post, list, call } = await fixture(t)
   const report = {

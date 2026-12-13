@@ -225,8 +225,11 @@ function Editor({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>
-    if (!data.title.trim() || !data.reporter.trim()) return setError('请填写标题和提交人')
-    localStorage.setItem('bug.reporter', data.reporter)
+    if (!bug && !data.description.trim()) return setError('请填写问题描述')
+    if (bug && !data.title.trim()) return setError('请填写标题')
+    const reporter = data.reporter.trim()
+    localStorage.setItem('bug.reporter', reporter)
+    data.reporter = reporter || '匿名'
     void save({
       submission: bug ? undefined : submission,
       id: bug?.id,
@@ -236,47 +239,47 @@ function Editor({
   }
   return (
     <form onSubmit={submit} className="report">
-      <label>
-        标题 *
-        <input
-          required
-          autoFocus
-          name="title"
-          maxLength={160}
-          defaultValue={bug?.title}
-          placeholder="简述遇到的问题"
-        />
-      </label>
-      <div className="bug-line">
+      {bug && (
         <label>
-          提交人 *
-          <input
-            required
-            name="reporter"
-            maxLength={60}
-            defaultValue={bug?.reporter ?? localStorage.getItem('bug.reporter') ?? ''}
-          />
+          标题 *
+          <input required autoFocus name="title" maxLength={160} defaultValue={bug.title} />
         </label>
-        <label>
-          优先级
-          <select name="priority" defaultValue={bug?.priority || 'P2'}>
-            {priorities.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
-        </label>
-      </div>
-      {fields.map((key) => (
+      )}
+      {(bug ? fields : (['description'] as const)).map((key) => (
         <label key={key}>
-          {descriptions[key]}
+          {descriptions[key]}{!bug && ' *'}
           <textarea
             name={key}
+            required={!bug}
+            autoFocus={!bug}
             maxLength={16000}
-            rows={key === 'description' ? 3 : 2}
+            rows={!bug ? 6 : key === 'description' ? 3 : 2}
             defaultValue={bug?.[key]}
           />
         </label>
       ))}
+      <details open={!!bug}>
+        <summary>提交人和优先级</summary>
+        <div className="bug-line">
+          <label>
+            提交人
+            <input
+              placeholder="匿名"
+              name="reporter"
+              maxLength={60}
+              defaultValue={bug?.reporter ?? localStorage.getItem('bug.reporter') ?? ''}
+            />
+          </label>
+          <label>
+            优先级
+            <select name="priority" defaultValue={bug?.priority || 'P2'}>
+              {priorities.map((p) => (
+                <option key={p}>{p}</option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </details>
       <details open={!!(bug?.endpoint || bug?.request || bug?.response || bug?.statusCode)}>
         <summary>接口与请求 / 返回参数</summary>
         <div className="bug-line">

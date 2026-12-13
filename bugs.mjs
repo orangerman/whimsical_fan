@@ -281,8 +281,20 @@ export function bugRoutes(router) {
     if (!parsed.success) return res.sendStatus(400)
     res.json(database(res.locals.folder, (db) => read(db, parsed.data, true, res.locals.board)))
   })
+  const newReport = report
+    .extend({
+      title: report.shape.title.optional(),
+      reporter: report.shape.reporter.default('匿名'),
+      priority: report.shape.priority.default('P2'),
+    })
+    .transform((data) => {
+      const summary = data.description.trim().replace(/\s+/g, ' ')
+      const title = data.title ?? summary.slice(0, 160).replace(/[\uD800-\uDBFF]$/, '')
+      return { ...data, title }
+    })
+    .pipe(report)
   const action = z.union([
-    z.strictObject({ report, submission: z.string().min(1).max(100).optional() }),
+    z.strictObject({ report: newReport, submission: z.string().min(1).max(100).optional() }),
     z.strictObject({ id, version, report }),
     z.strictObject({ id, version, reopen: z.literal(true) }),
   ])
