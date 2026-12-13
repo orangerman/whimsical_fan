@@ -244,6 +244,8 @@ function BoardDialog({ request }: { request: BoardRequest }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState(request.name)
+  const [error, setError] = useState('')
+  const [submitting, setSubmitting] = useState(false)
   const { subject } = request
   const bugBoard = subject === '问题看板'
   const name = bugBoard ? value.trim() : value.trim().replace(/\.board\.json$/i, '').trim()
@@ -260,6 +262,28 @@ function BoardDialog({ request }: { request: BoardRequest }) {
     request.finish(value)
   }
 
+  function cancel() {
+    if (!submitting) finish()
+  }
+
+  async function submit() {
+    if (submitting) return
+    if (request.kind === 'delete') return finish(request.name)
+    if (request.submit) {
+      setSubmitting(true)
+      setError('')
+      try {
+        await request.submit(name)
+      } catch (e) {
+        setSubmitting(false)
+        setError(e instanceof Error ? e.message : '保存画板失败，请重试')
+        input.current?.focus()
+        return
+      }
+    }
+    finish(name)
+  }
+
   return (
     <dialog
       ref={dialog}
@@ -269,9 +293,12 @@ function BoardDialog({ request }: { request: BoardRequest }) {
       onCopy={event => event.stopPropagation()}
       onCut={event => event.stopPropagation()}
       onPaste={event => event.stopPropagation()}
-      onCancel={() => finish()}
+      onCancel={event => {
+        event.preventDefault()
+        cancel()
+      }}
       onClick={event => {
-        if (event.target === event.currentTarget) finish()
+        if (event.target === event.currentTarget) cancel()
       }}
       onKeyDown={event => {
         event.stopPropagation()
@@ -280,7 +307,7 @@ function BoardDialog({ request }: { request: BoardRequest }) {
     >
       <form onSubmit={event => {
         event.preventDefault()
-        if (deleting || name) finish(deleting ? request.name : name)
+        void submit()
       }}>
         <h2 id="board-dialog-title">
           {deleting ? '删除' + subject + '？' : request.kind === 'copy' ? '画板另存为' : action + subject}
@@ -295,15 +322,24 @@ function BoardDialog({ request }: { request: BoardRequest }) {
           <input
             ref={input}
             value={value}
-            onChange={event => setValue(event.target.value)}
+            readOnly={submitting}
+            onChange={event => {
+              setValue(event.target.value)
+              setError('')
+            }}
+            aria-invalid={!!error}
+            aria-describedby={error ? 'board-name-error' : undefined}
             aria-label={bugBoard ? '问题看板名称' : '画板文件名'}
             placeholder={'输入' + subject + '名称'}
             maxLength={bugBoard ? 80 : undefined}
           />
         )}
+        {error && <p className="failed" id="board-name-error" role="alert">{error}</p>}
         <div className="board-dialog-actions">
-          <button type="button" onClick={() => finish()}>取消</button>
-          <button className={deleting ? 'primary danger' : 'primary'} disabled={!deleting && !name}>{action}</button>
+          <button type="button" onClick={cancel} disabled={submitting}>取消</button>
+          <button className={deleting ? 'primary danger' : 'primary'} disabled={submitting || (bugBoard && !deleting && !name)}>
+            {submitting ? '保存中…' : action}
+          </button>
         </div>
       </form>
     </dialog>

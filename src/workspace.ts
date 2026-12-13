@@ -7,7 +7,9 @@ import type { Scene } from './types.ts'
 export const extension = '.board.json'
 type BoardDocument = { scene: Scene; mode: Mode; slides: string[] }
 type Folder = FileSystemDirectoryHandle | { name: string; remote: true }
-type BoardAction = { kind: 'create' | 'copy'; name: string } | { kind: 'delete'; name: string; folder: string }
+type BoardAction =
+  | { kind: 'create' | 'copy'; name: string; submit?: (name: string) => Promise<void> }
+  | { kind: 'delete'; name: string; folder: string }
 export type BoardRequest = BoardAction & {
   subject: '画板' | '问题看板' | '问题'
   finish: (value?: string) => void
@@ -420,37 +422,51 @@ class Workspace {
 
   create(copy: boolean) {
     return this.run(async () => {
-      const folder = this.folder!
-      const name = await this.ask({ kind: copy ? 'copy' : 'create', name: copy ? b.scene.name : '未命名' })
-      if (!name) return
-      if (/[\\/:*?"<>|]/.test(name) || name === '.' || name === '..') throw Error('文件名无效')
-      const filename = name + extension
-      if (copy) await this.writing?.catch(() => {})
-      else await this.flush()
-      const files = await list(folder, this.files)
-      if (files.some(file => file.name.toLowerCase() === filename.toLowerCase())) throw Error('文件已存在')
-      this.checkReady()
-      const doc: BoardDocument = copy
-        ? { ...snapshot(), scene: { ...b.scene, name } }
-        : { scene: { name, items: [] }, mode: 'diagram', slides: [] }
-      const handle = 'remote' in folder
-        ? { name: filename, folder: folder.name }
-        : await folder.getFileHandle(filename, { create: true })
-      const file = { handle, contents: '' }
-      await write(file, doc)
-      this.files = [...files, { name: filename, title: name }].sort(byFilename)
-      if (!copy) {
-        this.load(doc, file)
-        if (this.bugBoard) this.showBugs()
-        return
-      }
-      this.checkReady()
-      if (this.writing) await this.writing.catch(() => {})
-      if (!this.active) this.draft = { scene: { name: '未命名', items: [] }, mode: 'diagram', slides: [] }
-      this.markSaved(doc, file)
-      b.scene = { ...b.scene, name }
-      b.revision++
+      await this.ask({
+        kind: copy ? 'copy' : 'create',
+        name: copy ? b.scene.name : '未命名',
+        submit: name => this.createFile(name, copy),
+      })
     })
+  }
+
+  private async createFile(name: string, copy: boolean) {
+    const folder = this.folder!
+    if (!name) throw Error('请输入画板文件名')
+    const invalid = name.match(/[\\/:*?"<>|]/)
+    if (invalid) throw Error('文件名不能包含「' + invalid[0] + '」')
+    if (name === '.' || name === '..') throw Error('文件名不能是「.」或「..」')
+    const filename = name + extension
+    if ('remote' in folder) {
+      if (name.startsWith('.')) throw Error('文件名不能以「.」开头')
+      if (/[\x00-\x1f]/.test(name)) throw Error('文件名不能包含控制字符')
+      if (new TextEncoder().encode(filename).length > 240) throw Error('文件名过长，含扩展名最多 240 字节')
+    }
+    if (copy) await this.writing?.catch(() => {})
+    else await this.flush()
+    const files = await list(folder, this.files)
+    if (files.some(file => file.name.toLowerCase() === filename.toLowerCase())) throw Error('文件已存在，请换一个名称')
+    this.checkReady()
+    const doc: BoardDocument = copy
+      ? { ...snapshot(), scene: { ...b.scene, name } }
+      : { scene: { name, items: [] }, mode: 'diagram', slides: [] }
+    const handle = 'remote' in folder
+      ? { name: filename, folder: folder.name }
+      : await folder.getFileHandle(filename, { create: true })
+    const file = { handle, contents: '' }
+    await write(file, doc)
+    this.files = [...files, { name: filename, title: name }].sort(byFilename)
+    if (!copy) {
+      this.load(doc, file)
+      if (this.bugBoard) this.showBugs()
+      return
+    }
+    this.checkReady()
+    if (this.writing) await this.writing.catch(() => {})
+    if (!this.active) this.draft = { scene: { name: '未命名', items: [] }, mode: 'diagram', slides: [] }
+    this.markSaved(doc, file)
+    b.scene = { ...b.scene, name }
+    b.revision++
   }
 }
 
