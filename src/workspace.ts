@@ -248,14 +248,13 @@ class Workspace {
 
   showBugs(target?: BugBoardInfo) {
     b.close()
-    // Close the overlay before returning to the canvas on narrow screens.
-    if (this.bugBoard && !target && matchMedia('(max-width: 620px)').matches) b.side = false
+    // Only the narrow-screen sidebar overlays the destination view.
+    if ((this.bugBoard || target) && matchMedia('(max-width: 620px)').matches) b.side = false
     this.bugBoard = target
     const url = new URL(location.href)
     if (target) {
       url.searchParams.set('bugs', this.folder!.name)
       url.searchParams.set('board', String(target.id))
-      b.side = innerWidth > 760
     } else if (url.searchParams.has('bugs')) {
       url.searchParams.delete('bugs')
       url.searchParams.delete('board')

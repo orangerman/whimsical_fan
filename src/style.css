@@ -232,11 +232,20 @@ kbd {
   font-size: 14px;
   padding: 10px 14px;
 }
+.app {
+  --header-height: 45px;
+}
+.bug-workspace {
+  padding-top: var(--header-height);
+}
+.bug-shade {
+  display: none;
+}
 header {
   display: flex;
   align-items: center;
   background: var(--header);
-  height: 45px;
+  height: var(--header-height);
   border-bottom: 1px solid #35414f;
   padding: 0 6px 0 8px;
   flex-shrink: 0;
