@@ -7,8 +7,8 @@ import { Glyph, OfflineIcon } from './icons.tsx'
 import { CodeText } from './code.tsx'
 import { appearance } from './model.ts'
 import { clean, font } from './editor.tsx'
-import { connectorPath, curvePoints, indexItems, onPath, route, sizes, type Index } from './geometry.ts'
-import { center, type Item, type Point, type Tip } from './types.ts'
+import { connectorPath, curvePoints, indexItems, mindBranchPath, onPath, route, sizes, type Index } from './geometry.ts'
+import type { Item, Point, Tip } from './types.ts'
 
 const dashes = (i: Item) => (i.dash === 'dashed' ? '8 6' : i.dash === 'dotted' ? '1 5' : undefined)
 const align = { center: 'center', top: 'flex-start', bottom: 'flex-end' }
@@ -626,18 +626,9 @@ export function Edge({
   )
 }
 export function Branch({ parent, i }: { parent: Item; i: Item }) {
-  const left = center(i).x < center(parent).x
-  const a = { x: left ? parent.x : parent.x + parent.w, y: center(parent).y },
-    b = { x: left ? i.x + i.w : i.x, y: center(i).y }
-  const x = (a.x + b.x) / 2
   return (
     <svg width="1" height="1" className="edge">
-      <path
-        d={`M${coords(a)} C${x} ${a.y} ${x} ${b.y} ${coords(b)}`}
-        fill="none"
-        stroke={i.stroke}
-        strokeWidth="3"
-      />
+      <path d={mindBranchPath(parent, i)} fill="none" stroke={i.stroke} strokeWidth="3" />
     </svg>
   )
 }

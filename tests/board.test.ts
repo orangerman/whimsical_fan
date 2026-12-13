@@ -1,10 +1,11 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Board } from '../src/board.ts'
+import { center, intersects } from '../src/types.ts'
 import { execute } from '../src/bridge.ts'
 import { connect, copies, create, dropMind, expand, quickAdd, removeItems, visibleItems } from '../src/model.ts'
-import { anchor, attach, endpoints, indexItems, route } from '../src/geometry.ts'
-import { mermaid, toMermaid } from '../src/convert.ts'
+import { anchor, attach, endpoints, indexItems, mindBranchPath, route } from '../src/geometry.ts'
+import { asMind, mermaid, toMermaid } from '../src/convert.ts'
 import { convertEntity } from '../src/er.ts'
 import { parseTable, updateTable } from '../src/table.ts'
 
@@ -171,6 +172,70 @@ test('Mind children collapse, follow ancestors, reject cycles and undo cleanly',
   assert.equal(visibleItems(b.items).length, 2)
   b.travel()
   assert.equal(b.shown.length, 3)
+})
+test('Flipping a third-level mind node keeps the root clear and round-trips through history', () => {
+  const b = new Board()
+  const root = create('mind', { x: 384, y: 339 }, { text: '本周计划', w: 148 })
+  b.add(root, false)
+  b.branch(root, 'child')
+  b.patch({ text: '开发', w: 100 })
+  const parent = b.current!
+  b.branch(parent, 'child')
+  b.patch({ text: '验收', w: 100 })
+  const before = b.scene
+  const flip = () => b.patch({ flip: !b.current!.flip })
+  flip()
+  const after = b.scene
+  const leaf = b.current!
+  const moved = b.index.get(parent.id)!
+  assert.equal(leaf.parent, parent.id)
+  assert.deepEqual(center(b.index.get(root.id)!), center(root))
+  assert.ok(!intersects(root, leaf))
+  assert.ok(leaf.x + leaf.w < moved.x)
+  assert.ok(leaf.y > moved.y + moved.h)
+  assert.equal(mindBranchPath(root, moved), 'M532 375 C580 375 580 345 628 345 H824')
+  assert.equal(mindBranchPath(moved, leaf), 'M874 366 Q874 405 728 405')
+  b.travel()
+  assert.equal(b.scene, before)
+  b.travel(false)
+  assert.equal(b.scene, after)
+  flip()
+  assert.deepEqual(b.items.map(center), before.items.map(center))
+  flip()
+  assert.deepEqual(b.scene, after)
+})
+test('Nested mind flips leave room for siblings on either side and release space on collapse', () => {
+  const items = asMind(`Plan
+  Build
+    Review
+      Test
+        Report
+      Publish
+    Docs
+  Design`, at)
+  const [root, build, review, check] = items
+  for (const left of [true, false]) {
+    const b = new Board()
+    b.commit(items, 'Plan')
+    b.patch({ flip: left }, [build.id])
+    b.patch({ flip: !left }, [review.id])
+    b.patch({ flip: left, w: 240, h: 96 }, [check.id])
+    const expanded = b.items
+    for (const [k, item] of expanded.entries()) {
+      for (const other of expanded.slice(k + 1))
+        assert.ok(!intersects(item, other), item.text + ' overlaps ' + other.text)
+      if (item.parent) {
+        const parent = b.index.get(item.parent)!
+        assert.ok(item.flip ? item.x + item.w < parent.x : item.x > parent.x + parent.w)
+      }
+    }
+    const buildOffset = () => Math.abs(b.index.get(build.id)!.x - root.x)
+    const expandedOffset = buildOffset()
+    b.patch({ collapsed: true }, [review.id])
+    assert.ok(buildOffset() < expandedOffset)
+    b.patch({ collapsed: false }, [review.id])
+    assert.deepEqual(b.shown.map(center), expanded.map(center))
+  }
 })
 test('Mermaid flowcharts, labels, sequence messages and stacks become editable objects', () => {
   const items = mermaid('flowchart LR\nA([Start]) --> B{Valid?}\nB -->|Yes| C[(Database)]', at)

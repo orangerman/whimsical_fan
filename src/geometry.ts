@@ -173,6 +173,21 @@ export function project(points: Point[], p: Point) {
   return { position: total ? position / total : 0, distance: nearest }
 }
 const xy = (p: Point) => p.x + ' ' + p.y
+export const mindColumnGap = 96
+export function mindBranchPath(parent: Item, child: Item) {
+  const left = center(child).x < center(parent).x
+  const a = anchor(parent, left ? 'left' : 'right')
+  const b = anchor(child, left ? 'right' : 'left')
+  // Finish the curve in the gap before entering the child's subtree.
+  const curveEndX = left ? Math.max(b.x, a.x - mindColumnGap) : Math.min(b.x, a.x + mindColumnGap)
+  const tail = curveEndX === b.x ? '' : ` H${b.x}`
+  if (parent.parent && left !== !!parent.flip && child.y >= parent.y + parent.h) {
+    const bottom = anchor(parent, 'bottom')
+    return `M${xy(bottom)} Q${bottom.x} ${b.y} ${curveEndX} ${b.y}${tail}`
+  }
+  const x = (a.x + curveEndX) / 2
+  return `M${xy(a)} C${x} ${a.y} ${x} ${b.y} ${curveEndX} ${b.y}${tail}`
+}
 export function curvePoints(points: Point[]) {
   const [a, p] = points,
     b = points.at(-1)!,
