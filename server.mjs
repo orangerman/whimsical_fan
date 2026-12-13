@@ -11,6 +11,7 @@ import { kinds } from './src/catalog.ts'
 import { workspaceRoutes, validName } from './workspaces.mjs'
 import { bugTools, dispatchBug } from './bugs.mjs'
 import { join } from 'node:path'
+import { pluginDispatch } from './plugin.mjs'
 
 const port = Number(process.env.BOARD_PORT || 4173)
 const host = '127.0.0.1'
@@ -112,13 +113,19 @@ const arrangement = z.enum([
   'ungroup',
 ])
 const graphOptions = { layout: z.enum(['LR', 'TB', 'RL', 'BT']).optional(), fit: z.boolean().optional() }
-const packs = ['lucide', 'mdi', 'twemoji', 'logos', 'skill-icons']
+const packs = [
+  () => import('@iconify-json/lucide'),
+  () => import('@iconify-json/mdi'),
+  () => import('@iconify-json/twemoji'),
+  () => import('@iconify-json/logos'),
+  () => import('@iconify-json/skill-icons'),
+]
 let library
 function icons() {
   if (!library)
     library = Promise.all(
-      packs.map(async (prefix) => {
-        const { icons } = await import('@iconify-json/' + prefix)
+      packs.map(async (load) => {
+        const { icons } = await load()
         const names = Object.keys(icons.icons)
         return { icons, names }
       }),
@@ -263,7 +270,8 @@ function dispatch(tool, args) {
         .map(([name]) => name),
     }))
   const list = [...sessions.values()].sort((a, b) => b.active - a.active)
-  if (tool === 'list_boards') return { boards: list.map(({ id, name }) => ({ session: id, name })) }
+  if (tool === 'list_boards')
+    return { boards: list.map(({ id, name, openId }) => ({ session: id, name, openId: openId ?? null })) }
   const target = args.session ? sessions.get(args.session) : list[0]
   if (!target || target.socket.readyState !== WebSocket.OPEN)
     throw Error('Open a board at ' + base + ' or use list_boards to choose a session.')
@@ -280,6 +288,14 @@ function dispatch(tool, args) {
 async function serve() {
   const app = express()
   const lan = process.env.BOARD_LAN_HOST
+  const servers = []
+  const autoStarted = process.argv.includes('--auto-started')
+  let idleTimer
+  function resetIdleTimer() {
+    if (!autoStarted) return
+    clearTimeout(idleTimer)
+    if (!sessions.size) idleTimer = setTimeout(() => servers.forEach((server) => server.close()), 5 * 60_000)
+  }
   const origins = new Set([base, `http://localhost:${port}`])
   const isLocal = (req) => req.socket.localAddress === host
   function allowed(req) {
@@ -344,10 +360,12 @@ async function serve() {
   ws.on('connection', (socket) => {
     const session = { id: randomUUID(), socket, active: Date.now(), name: 'untitled' }
     sessions.set(session.id, session)
+    resetIdleTimer()
     socket.send(JSON.stringify({ session: session.id }))
     socket.on('error', () => socket.terminate())
     socket.on('close', () => {
       sessions.delete(session.id)
+      resetIdleTimer()
       for (const [id, p] of requests)
         if (p.target === session) {
           clearTimeout(p.timer)
@@ -358,6 +376,7 @@ async function serve() {
     socket.on('message', (data) => {
       try {
         const result = JSON.parse(data.toString())
+        if (typeof result.openId === 'string' && /^[a-f0-9-]{36}$/.test(result.openId)) session.openId = result.openId
         if (result.active) session.active = Date.now()
         if (typeof result.name === 'string') session.name = result.name
         const pending = requests.get(result.request)
@@ -378,20 +397,35 @@ async function serve() {
   } else app.use(express.static(fileURLToPath(new URL('./dist', import.meta.url))))
   for (const address of new Set([host, lan].filter(Boolean))) {
     const http = createServer(app)
+    servers.push(http)
+    http.on('request', resetIdleTimer)
+    http.on('listening', resetIdleTimer)
     http.on('upgrade', upgrade)
     http.listen(port, address, () => console.log(`Board http://${address}:${port}   MCP ${base}/mcp`))
   }
 }
 if (process.argv.includes('--stdio')) {
-  const mcp = makeServer(async (tool, args) => {
+  const forward = async (tool, args) => {
     const response = await fetch(base + '/stdio', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tool, args }),
+      redirect: 'error',
+      signal: AbortSignal.timeout(tool === 'list_boards' ? 3000 : 20_000),
     })
     const result = await response.json()
     if (!response.ok) throw Error(result.error)
     return result
-  })
+  }
+  const plugin = process.argv.includes('--plugin')
+  if (plugin) {
+    definitions.open_board = [
+      'Open a NEW blank Personal Board in the default browser. Use for new diagrams or if list_boards is empty. Pass the returned session to every edit and verify with snapshot. Refreshing or closing the tab clears it.',
+      {},
+    ]
+    definitions.list_boards[0] =
+      'List existing Personal Board tabs, most recently focused first. Use get_board before editing and pass the chosen session and revision. Use open_board for a new tab.'
+  }
+  const mcp = makeServer(plugin ? pluginDispatch(base, forward) : forward)
   await mcp.connect(new StdioServerTransport())
 } else await serve()

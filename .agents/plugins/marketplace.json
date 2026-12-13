@@ -1,0 +1,12 @@
+{
+  "name": "personal-board-local",
+  "interface": { "displayName": "Personal Board 本地插件" },
+  "plugins": [
+    {
+      "name": "personal-board",
+      "source": { "source": "local", "path": "./plugins/personal-board" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "node server.mjs --dev",
     "build": "tsc --noEmit && vite build",
+    "build:plugin": "tsc --noEmit && node build-plugin.mjs",
     "start": "node server.mjs",
     "mcp": "node server.mjs --stdio",
     "test": "node --experimental-strip-types --test tests/*.test.ts"

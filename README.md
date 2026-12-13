@@ -44,6 +44,22 @@ npm start
 
 开发时运行 `npm run dev`，回归测试运行 `npm test`。需要更换端口时可用 `BOARD_PORT=5180 npm start`，客户端也要使用相同端口。
 
+## 在 Codex 中使用
+
+在 Mac 上安装依赖后，从仓库根目录构建并安装本地插件。
+
+```sh
+npm run build:plugin
+codex plugin marketplace add "$PWD"
+codex plugin add personal-board@personal-board-local
+```
+
+在 Codex 新对话中选择 **Personal Board**，例如：
+
+> 用 Personal Board 新建画布，画一个提交、审核、通过或退回的流程图，给两条分支标上结果，再检查 PNG 预览。
+
+插件首次调用时会复用或启动本机服务。插件专用的 `open_board` 在默认浏览器中新建标签页并返回会话 ID。继续编辑时可指定“当前画布”或提供右上角星光菜单中的会话 ID。插件启动的服务会在所有画布关闭且空闲 5 分钟后退出。
+
 ## AE 接入
 
 支持 Streamable HTTP 的 MCP 客户端可以直接添加 `http://127.0.0.1:4173/mcp`。下方是使用 `mcpServers` 格式的配置示例。

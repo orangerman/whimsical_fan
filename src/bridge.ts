@@ -201,9 +201,11 @@ export function execute(b: Board, tool: string, args: Args) {
 }
 export function openBridge() {
   let socket: WebSocket
+  const openId = location.hash.match(/^#board=([a-f0-9-]{36})$/)?.[1]
+  if (openId) history.replaceState(null, '', location.pathname + location.search)
   function announce() {
     if (socket.readyState === WebSocket.OPEN)
-      socket.send(JSON.stringify({ active: document.hasFocus(), name: board.scene.name }))
+      socket.send(JSON.stringify({ active: document.hasFocus(), name: board.scene.name, openId }))
   }
   function open() {
     socket = new WebSocket('ws://' + location.host + '/board')

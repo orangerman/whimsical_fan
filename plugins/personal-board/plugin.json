@@ -1,0 +1,25 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "personal-board",
+  "version": "1.0.0",
+  "description": "用本机 Personal Board 画布绘制和编辑流程图、脑图、线框图与 Mermaid 图，支持 PNG 预览。",
+  "extensions": {
+    "com.openai": {
+      "interface": {
+        "displayName": "Personal Board",
+        "shortDescription": "在本机画布上绘图、编辑和预览",
+        "longDescription": "在浏览器中新建画布，或继续编辑已打开的画布。支持自动布局、连线、分组、撤销、Mermaid 导入导出和 PNG 预览。画布保存在标签页内，刷新或关闭会清空内容。",
+        "category": "Productivity",
+        "capabilities": ["Read", "Write"],
+        "composerIcon": "./runtime/dist/favicon.png",
+        "logo": "./runtime/dist/favicon.png",
+        "brandColor": "#1B222C",
+        "defaultPrompt": [
+          "用 Personal Board 新建画布，画出提交、审核、通过或退回的流程图，并检查预览。",
+          "用 Personal Board 把这段 Mermaid 转成可编辑的图。",
+          "用 Personal Board 整理当前画布的选中内容，调整布局并生成 PNG 预览。"
+        ]
+      }
+    }
+  }
+}
