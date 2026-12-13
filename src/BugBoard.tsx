@@ -280,12 +280,18 @@ function Editor({
   const currentFiles = useRef(files)
   const queue = useRef<File[][]>([])
   const [reading, setReading] = useState(false)
+  const [missingContent, setMissingContent] = useState(false)
   const [error, setError] = useState('')
+  const message = error || (missingContent ? '请填写标题、问题描述或添加附件' : failure)
+  function clearMissingContent(event: FormEvent<HTMLInputElement | HTMLTextAreaElement>) {
+    if (missingContent && event.currentTarget.value.trim()) setMissingContent(false)
+  }
   function replaceFiles(next: Report['attachments']) {
     currentFiles.current = next
     setFiles(next)
   }
   async function add(added: File[]) {
+    if (!added.length) return
     queue.current.push(added)
     if (queue.current.length > 1) return
     setReading(true)
@@ -301,6 +307,7 @@ function Editor({
           throw Error('最多 8 个附件，合计不超过 5 MB')
         const loaded = await Promise.all(batch.map(readFile))
         replaceFiles([...currentFiles.current, ...loaded])
+        setMissingContent(false)
       } catch (e) {
         setError((e as Error).message)
       }
@@ -314,7 +321,7 @@ function Editor({
     const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>
     if (!data.title.trim()) {
       if (bug) return setError('请填写标题')
-      if (!data.description.trim() && !files.length) return setError('请填写标题、问题描述或添加附件')
+      if (!data.description.trim() && !files.length) return setMissingContent(true)
       delete data.title
     }
     const reporter = data.reporter.trim()
@@ -336,6 +343,7 @@ function Editor({
           name="title"
           maxLength={160}
           defaultValue={bug?.title}
+          onChange={clearMissingContent}
           placeholder={bug ? undefined : '留空时根据问题描述或附件名生成'}
         />
       </label>
@@ -349,6 +357,7 @@ function Editor({
             maxLength={16000}
             rows={expanded ? 5 : 1}
             defaultValue={bug?.description}
+            onChange={clearMissingContent}
             onPaste={(event) => {
               const images = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'))
               if (!images.length) return
@@ -424,7 +433,7 @@ function Editor({
         </div>
       ))}
       <div className="report-actions">
-        {(error || failure) && <p role="alert">{error || failure}</p>}
+        {message && <p role="alert">{message}</p>}
         <label>
           提交人
           <UserRound />
