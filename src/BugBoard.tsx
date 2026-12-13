@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import {
   ArrowLeft,
   Bug as BugIcon,
@@ -48,6 +48,10 @@ const descriptions = {
 } as const
 const fields = Object.keys(descriptions) as (keyof typeof descriptions)[]
 type BoardData = { bugs: Summary[]; listeners: string[]; term: string }
+
+function composing(event: KeyboardEvent) {
+  return event.nativeEvent.isComposing || event.keyCode === 229
+}
 
 function pretty(value: string) {
   // Reformat whitespace only. Parsing and re-serializing would round large order IDs.
@@ -349,15 +353,22 @@ function Editor({
       </label>
       <div className="report-description">
         <label>
-          <span>问题描述 <small>（选填）</small></span>
+          <span>问题描述 <small>（选填）　⌘Enter / Ctrl+Enter 提交</small></span>
           <textarea
             ref={description}
             name="description"
+            aria-keyshortcuts="Meta+Enter Control+Enter"
             placeholder="请描述复现步骤、实际结果和预期结果"
             maxLength={16000}
             rows={expanded ? 5 : 1}
             defaultValue={bug?.description}
             onChange={clearMissingContent}
+            onKeyDown={(event) => {
+              if (event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return
+              if (event.altKey || event.shiftKey || composing(event)) return
+              event.preventDefault()
+              if (!busy && !reading && !event.repeat) event.currentTarget.form?.requestSubmit()
+            }}
             onPaste={(event) => {
               const images = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'))
               if (!images.length) return
@@ -620,6 +631,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
   }, [active?.id, active?.version, editing, refresh])
 
   const detailPanel = useRef<HTMLDivElement>(null)
+  const [focusTarget, requestFocus] = useState<number | 'detail'>()
   const activeGroup = groups.find((group) => group.status === active?.status)
   const activePosition = activeGroup?.items.findIndex((b) => b.id === selected) ?? -1
   const hiddenSelection = !list && active && activePosition >= (limits[active.status] ?? pageSize)
@@ -633,16 +645,27 @@ export default function BugBoard({ project, board }: { project: string; board: B
     document.querySelector('.bug-card[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
   }, [list, active?.id, active?.status, activePosition, hiddenSelection])
   useLayoutEffect(() => {
-    if (!(document.activeElement instanceof HTMLInputElement)) detailPanel.current?.focus({ preventScroll: true })
-  }, [list, active?.id])
+    // Move focus as soon as the row or panel is available, before the next keystroke.
+    if (typeof focusTarget === 'number') {
+      document.querySelector<HTMLButtonElement>(`[data-bug-id="${focusTarget}"]`)?.focus()
+    } else if (focusTarget === 'detail' || !(document.activeElement instanceof HTMLInputElement)) {
+      detailPanel.current?.focus({ preventScroll: true })
+    }
+    if (focusTarget !== undefined) requestFocus(undefined)
+  }, [list, active?.id, focusTarget])
 
+  function unfold(bug: Summary) {
+    if (folded.includes(bug.status)) fold(folded.filter((s) => s !== bug.status))
+  }
   function open(id?: number) {
     if (busy) return
     select(id)
     setError('')
-    if (!id) {
-      expand(false)
-      requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-bug-id="${selected}"]`)?.focus())
+    if (id) return
+    expand(false)
+    if (active) {
+      unfold(active)
+      requestFocus(active.id)
     }
   }
   function switchView(next: boolean) {
@@ -670,8 +693,40 @@ export default function BugBoard({ project, board }: { project: string; board: B
   function navigate(offset: number) {
     const next = ordered[index + offset]
     if (!next) return
-    fold(folded.filter((s) => s !== next.status))
+    unfold(next)
     open(next.id)
+  }
+  function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (editing || busy || composing(event)) return
+    if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
+    const { key, target } = event
+    if (target instanceof HTMLInputElement) {
+      if (target.type !== 'search' || !ordered.length || (key !== 'Enter' && key !== 'ArrowDown')) return
+      event.preventDefault()
+      if (key === 'ArrowDown' && active) return open()
+      const result = active ?? ordered[0]
+      unfold(result)
+      if (key === 'ArrowDown') return requestFocus(result.id)
+      if (!active) open(result.id)
+      requestFocus('detail')
+      return
+    }
+    if (target instanceof HTMLSelectElement) return
+    if (key === 'Escape' && active) {
+      event.preventDefault()
+      open()
+      return
+    }
+    if (key !== 'ArrowDown' && key !== 'ArrowUp') return
+    const offset = key === 'ArrowDown' ? 1 : -1
+    if (target instanceof HTMLButtonElement && target.dataset.bugId) {
+      event.preventDefault()
+      const rows = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[data-bug-id]'))
+      rows[rows.indexOf(target) + offset]?.focus()
+    } else if (active) {
+      event.preventDefault()
+      navigate(offset)
+    }
   }
   async function removeBug(bug: Bug) {
     if (busy || !(await workspace.confirmBugDeletion(board.name, `#${bug.id} ${bug.title}`))) return
@@ -721,18 +776,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
   }
 
   return (
-    <div
-      className="bugs"
-      onKeyDown={(event) => {
-        if (editing || !active || busy || event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey) return
-        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return
-        if (event.key === 'Escape') open()
-        else if (event.key === 'ArrowDown') navigate(1)
-        else if (event.key === 'ArrowUp') navigate(-1)
-        else return
-        event.preventDefault()
-      }}
-    >
+    <div className="bugs" onKeyDown={handleKeyDown}>
       <div className="bug-head bug-line">
         <button
           title="切换侧边栏"
