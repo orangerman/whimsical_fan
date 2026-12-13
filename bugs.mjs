@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import express from 'express'
 import { z } from 'zod'
-import { boardStatuses, bugSearchTerm, matchesBug, report } from './src/bugs.ts'
+import { boardStatuses, bugSearchTerm, defaultPriority, matchesBug, report } from './src/bugs.ts'
 
 const project = z.string().min(1).describe('Exact server workspace project name')
 const id = z.number().int().positive()
@@ -184,10 +184,11 @@ function update(db, bug, change, activity, fields) {
   return read(db, bug.id)
 }
 function submit(db, input, board) {
+  const bug = input.id ? read(db, input.id, false, board) : null
   const { attachments, ...data } = input.report
+  data.priority ??= bug?.priority ?? defaultPriority
   const fields = { report: JSON.stringify(data), attachments: JSON.stringify(attachments) }
-  if (input.id) {
-    const bug = read(db, input.id, false, board)
+  if (bug) {
     if (!['blocked', 'pending'].includes(bug.status)) fail(409, '请先重新打开问题')
     return update(
       db,
@@ -387,19 +388,20 @@ export function bugRoutes(router) {
     })
     res.sendStatus(deleted ? 204 : 409)
   })
-  const reportInput = report
+  const reportFields = report.partial({ priority: true })
+  const reportInput = reportFields
     .extend({
       title: report.shape.title.optional(),
       reporter: report.shape.reporter.default('匿名'),
-      priority: report.shape.priority.default('P2'),
     })
     .transform((data) => {
       const source = data.description.trim() || data.attachments[0]?.name.trim() || ''
       const summary = source.replace(/\s+/g, ' ')
       const title = data.title ?? summary.slice(0, 160).replace(/[\uD800-\uDBFF]$/, '')
-      return { ...data, title }
+      // Keep priority in schema order even when omitted. Retries compare serialized reports.
+      return { ...data, title, priority: data.priority }
     })
-    .pipe(report)
+    .pipe(reportFields)
   const action = z.union([
     z.strictObject({ report: reportInput, submission: z.string().min(1).max(100).optional() }),
     z.strictObject({ id, version, report: reportInput }),

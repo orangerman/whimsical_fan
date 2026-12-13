@@ -37,7 +37,7 @@ import {
 } from 'lucide-react'
 import './bugs.css'
 import { BugAttachments, useAttachmentInput } from './BugAttachments.tsx'
-import { defaultPriority, type ReplyDraft } from './bugDrafts.ts'
+import type { ReplyDraft } from './bugDrafts.ts'
 import { BugStatus, BugTools, Card, Person, Popover, Priority, PrioritySelect, labels } from './BugViews.tsx'
 import { BoardPath, BugBoardRename } from './Chrome.tsx'
 import { board as canvas } from './board.ts'
@@ -52,7 +52,7 @@ import {
 import { MissingBugResource, remote } from './remote.ts'
 import { CodeText } from './code.tsx'
 import type { Bug, Report, Summary, Status, StatusChange } from './bugs.ts'
-import { boardStatuses, bugSearchTerm, matchesBug, report as reportSchema, statusHistory } from './bugs.ts'
+import { boardStatuses, bugSearchTerm, defaultPriority, matchesBug, report as reportSchema, statusHistory } from './bugs.ts'
 
 const inboxOrder: BoardStatus[] = ['blocked', 'working', 'pending', 'done']
 const pageSize = 5

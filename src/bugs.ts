@@ -15,6 +15,7 @@ const attachment = z.object({
       /^data:(?:image\/(?:png|jpeg|webp)|text\/plain|application\/(?:json|octet-stream));base64,[a-zA-Z0-9+/]*={0,2}$/,
     ),
 })
+export const defaultPriority = 'P1'
 export const report = z.object({
   title: z.string().trim().min(1).max(160),
   reporter: z.string().trim().min(1).max(60),
