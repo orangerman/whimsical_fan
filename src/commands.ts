@@ -272,7 +272,7 @@ export const shortcut = (name: string) =>
 let previousKey = '',
   previousTime = 0
 function keydown(e: KeyboardEvent) {
-  if (workspace.bugBoard) return
+  if (workspace.outsideCanvas) return
   if (isSaveShortcut(e) && (workspace.folder || b.edit?.card)) {
     e.preventDefault()
     if (e.isComposing || e.keyCode === 229) return
@@ -506,7 +506,7 @@ function keydown(e: KeyboardEvent) {
 }
 let copyId = ''
 function toClipboard(e: ClipboardEvent) {
-  if (workspace.bugBoard || workspace.opening) return
+  if (workspace.outsideCanvas || workspace.opening) return
   if (b.presentation >= 0 || isTyping(e.target) || !b.selection.length || !e.clipboardData) return
   const range = b.range
   if (b.current?.cells && range) {
@@ -534,7 +534,7 @@ function toClipboard(e: ClipboardEvent) {
   if (e.type === 'cut') b.delete()
 }
 function paste(e: ClipboardEvent) {
-  if (workspace.bugBoard || workspace.opening) return
+  if (workspace.outsideCanvas || workspace.opening) return
   if (b.presentation >= 0 || !e.clipboardData) return
   if (isTyping(e.target)) {
     if (b.edit && e.clipboardData.files.length && (b.cell || b.current?.type === 'mind')) {

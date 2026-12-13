@@ -64,6 +64,35 @@ test('Server projects require access, isolate same-name boards and persist edits
   assert.equal(JSON.parse(await readFile(join(root, '乙', 'a.board.json'), 'utf8')).scene.name, 'A')
 })
 
+test('Embedded pages are project scoped and stale edits cannot overwrite another user’s changes', async t => {
+  const { root, url, headers } = await fixture(t)
+  for (const project of ['甲', '乙']) await mkdir(join(root, project))
+  const endpoint = url + '甲/embeds'
+  const address = 'https://example.com/orders?env=test#new'
+  const add = (name: string, url = address) => fetch(endpoint, {
+    method: 'POST', headers, body: JSON.stringify({ name, url }),
+  })
+  assert.equal((await fetch(endpoint)).status, 401)
+  assert.equal((await add('订单', 'javascript:alert(1)')).status, 400)
+  assert.equal((await add('订单', 'https://user:pass@example.com/')).status, 400)
+  const results = await Promise.all([add('订单'), add('会员')])
+  assert.deepEqual(results.map(r => r.status), [201, 201])
+  assert.equal((await add('订单')).status, 409)
+  assert.deepEqual(await (await fetch(url + '乙/embeds', { headers })).json(), [])
+  const pages = await (await fetch(endpoint, { headers })).json()
+  assert.equal(pages.length, 2)
+  assert.equal(pages[0].url, address)
+  const path = endpoint + '/' + pages[0].id
+  const original = { ...headers, 'If-Match': '"1"' }
+  const edited = await fetch(path, {
+    method: 'PATCH', headers: original, body: JSON.stringify({ name: '退款', url: address }),
+  })
+  assert.equal((await edited.json())[0].version, 2)
+  assert.equal((await fetch(path, { method: 'DELETE', headers: original })).status, 412)
+  const removed = await fetch(path, { method: 'DELETE', headers: { ...headers, 'If-Match': '"2"' } })
+  assert.deepEqual(await removed.json(), [pages[1]])
+})
+
 test('Concurrent filename syncs keep both boards when the titles match', async t => {
   const { root, url, headers } = await fixture(t)
   const folder = join(root, '甲')

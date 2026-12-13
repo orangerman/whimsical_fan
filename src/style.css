@@ -450,6 +450,17 @@ aside {
   gap: 18px;
   padding: 22px;
 }
+.board-dialog label {
+  display: grid;
+  gap: 7px;
+}
+.board-dialog label + p {
+  color: var(--sub);
+  font-size: 13px;
+}
+#embeds > .row {
+  color: var(--sub);
+}
 .board-dialog h2 {
   margin: 0;
   font-size: 18px;

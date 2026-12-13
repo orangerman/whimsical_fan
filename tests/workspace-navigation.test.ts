@@ -35,12 +35,14 @@ test('A bug board link restores its project canvas and round trips keep views an
 
   const first = { id: 1, name: '默认看板' }
   const second = { id: 2, name: '验收' }
+  const embed = { id: 'tool', name: '订单造数', url: 'https://example.com/orders', version: 1 }
   let files = [orders, stock]
   let boards = [first, second]
   t.mock.method(remote, 'request', async ([project, file]: string[]) => {
     if (!project) return Response.json(['乙', '甲'])
     if (file === 'boards') return Response.json(files.map(name => ({ name })))
     if (file === 'bugs') return Response.json(boards)
+    if (file === 'embeds') return Response.json(project === '甲' ? [embed] : [])
     return Response.json({ version: 1, mode: 'diagram', slides: [], scene: { name: file, items: [] } })
   })
 
@@ -71,12 +73,22 @@ test('A bug board link restores its project canvas and round trips keep views an
   workspace.showBugs()
   assert.deepEqual(workspace.recentBugBoard, second)
   workspace.toggleList('files')
-  assert.deepEqual(workspace.collapsedLists, { files: true, bugBoards: false })
+  assert.deepEqual(workspace.collapsedLists, { files: true, bugBoards: false, embeds: false })
+  workspace.showPage(workspace.embeds[0])
+  assert.equal(location.searchParams.get('embed'), embed.id)
+  assert.equal(location.searchParams.has('bugs'), false)
+  await workspace.open(orders)
+  assert.equal(workspace.embed, undefined)
+  assert.deepEqual(board.view, view)
+  workspace.showPage(embed)
 
   await workspace.openServer('乙')
-  assert.deepEqual(workspace.collapsedLists, { files: false, bugBoards: false })
+  assert.deepEqual(workspace.embeds, [])
+  assert.equal(workspace.embed, undefined)
+  assert.equal(location.searchParams.has('embed'), false)
+  assert.deepEqual(workspace.collapsedLists, { files: false, bugBoards: false, embeds: false })
   workspace.toggleList('bugBoards')
-  assert.deepEqual(workspace.collapsedLists, { files: false, bugBoards: true })
+  assert.deepEqual(workspace.collapsedLists, { files: false, bugBoards: true, embeds: false })
   assert.deepEqual(workspace.recentBugBoard, first)
   const other = workspace.bugBoardState(second.id).drafts
   assert.equal(other.snapshot().title, '')
@@ -86,7 +98,7 @@ test('A bug board link restores its project canvas and round trips keep views an
   await workspace.open(orders)
   assert.equal(board.view.z, 1)
   await workspace.openServer('甲')
-  assert.deepEqual(workspace.collapsedLists, { files: true, bugBoards: false })
+  assert.deepEqual(workspace.collapsedLists, { files: true, bugBoards: false, embeds: false })
   assert.deepEqual(workspace.recentBugBoard, second)
   await workspace.open(orders)
   assert.deepEqual(board.view, view)

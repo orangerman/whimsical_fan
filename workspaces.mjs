@@ -3,6 +3,7 @@ import { constants } from 'node:fs'
 import { link, lstat, mkdir, open, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import express from 'express'
+import { z } from 'zod'
 import { bugRoutes } from './bugs.mjs'
 
 export function validName(name) {
@@ -22,7 +23,7 @@ async function entries(path, directories) {
   ).map(entry => entry.name).sort((a, b) => a.localeCompare(b, 'zh', { numeric: true }))
 }
 
-async function readBoard(path) {
+async function readProjectFile(path) {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     if (!(await file.stat()).isFile()) throw Object.assign(Error('Invalid board'), { status: 404 })
@@ -46,7 +47,7 @@ async function listBoards(folder, cache) {
       if (saved?.ino === ino && saved.ctimeMs === ctimeMs) {
         title = saved.title
       } else if (size <= 64 * 1024 * 1024) {
-        const value = JSON.parse(await readBoard(path))?.scene?.name
+        const value = JSON.parse(await readProjectFile(path))?.scene?.name
         if (typeof value === 'string') title = value
       }
       current.set(name, { ino, ctimeMs, title })
@@ -80,7 +81,7 @@ async function publish(folder, path, contents, create) {
 async function syncFilename(folder, path, title) {
   const name = title + '.board.json'
   if (!validName(name) || title !== title.trim()) throw Object.assign(Error('Invalid name'), { status: 400 })
-  const board = JSON.parse((await readBoard(path)).toString())
+  const board = JSON.parse((await readProjectFile(path)).toString())
   if (board?.scene?.name !== title) throw Object.assign(Error('Board title changed'), { status: 412 })
   const target = join(folder, name)
   if (target === path) return
@@ -94,6 +95,25 @@ async function syncFilename(folder, path, title) {
     await unlink(path)
   } catch (error) {
     await unlink(target)
+    throw error
+  }
+}
+
+const embedFields = z.object({
+  name: z.string().trim().min(1).max(80),
+  url: z.string().trim().max(4096).refine(value => {
+    const url = URL.parse(value)
+    return url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password
+  }),
+})
+const embedList = z.array(embedFields.extend({ id: z.uuid(), version: z.int().positive() }))
+
+async function readEmbeds(folder) {
+  try {
+    const contents = await readProjectFile(join(folder, '.embeds.json'))
+    return embedList.parse(JSON.parse(contents))
+  } catch (error) {
+    if (error.code === 'ENOENT') return undefined
     throw error
   }
 }
@@ -125,6 +145,33 @@ export async function workspaceRoutes(root, keyFile) {
   router.get('/:folder', async (req, res) => res.json(await entries(res.locals.folder, false)))
   const titles = new Map()
   router.get('/:folder/boards', async (req, res) => res.json(await listBoards(res.locals.folder, titles)))
+  router.get('/:folder/embeds', async (req, res) => res.json(await readEmbeds(res.locals.folder) ?? []))
+  async function changeEmbed(req, res) {
+    const { folder } = res.locals
+    const id = req.params.embedId
+    const deleting = req.method === 'DELETE'
+    const fields = embedFields.safeParse(req.body)
+    if (!deleting && !fields.success) return res.sendStatus(400)
+    await modify(folder, async () => {
+      const saved = await readEmbeds(folder)
+      const pages = saved ?? []
+      const index = pages.findIndex(page => page.id === id)
+      if (id && index < 0) return res.sendStatus(404)
+      if (id && req.headers['if-match'] !== '"' + pages[index].version + '"') return res.sendStatus(412)
+      if (deleting) pages.splice(index, 1)
+      else {
+        const { name, url } = fields.data
+        if (pages.some(page => page.id !== id && page.name === name)) return res.sendStatus(409)
+        if (id) pages[index] = { id, name, url, version: pages[index].version + 1 }
+        else pages.push({ id: randomUUID(), name, url, version: 1 })
+      }
+      await publish(folder, join(folder, '.embeds.json'), JSON.stringify(pages), !saved)
+      res.status(id ? 200 : 201).json(pages)
+    })
+  }
+  router.post('/:folder/embeds', express.json({ limit: '32kb' }), changeEmbed)
+  router.patch('/:folder/embeds/:embedId', express.json({ limit: '32kb' }), changeEmbed)
+  router.delete('/:folder/embeds/:embedId', changeEmbed)
   bugRoutes(router)
   router.param('file', (req, res, next, name) => {
     if (!boardName(name)) return res.sendStatus(400)
@@ -132,7 +179,7 @@ export async function workspaceRoutes(root, keyFile) {
     next()
   })
   router.get('/:folder/:file', async (req, res) => {
-    res.type('json').send(await readBoard(res.locals.path))
+    res.type('json').send(await readProjectFile(res.locals.path))
   })
   // Keep a save or delete from replacing the source between link and unlink.
   const writes = new Map()

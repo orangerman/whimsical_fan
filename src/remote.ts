@@ -16,6 +16,12 @@ export const remote = {
       localStorage.removeItem(keyName)
       throw Error('访问密钥无效，请重新连接')
     }
+    if (parts[1] === 'embeds' && !response.ok) {
+      if (response.status === 400) throw Error('请填写页面名称和有效的 HTTP 或 HTTPS 地址，地址中不能包含账号密码')
+      if (response.status === 409) throw Error('本项目已有同名页面')
+      if (response.status === 412 || response.status === 404) throw Error('嵌入页面已更改或移除，请刷新侧栏')
+      throw Error('无法读写项目的嵌入页面，请检查配置后重试')
+    }
     if (parts[1] === 'bugs' && !response.ok) {
       if (parts[2] === 'boards' && (parts.length === 3 || options.method === 'PATCH') && response.status === 409)
         throw Error('看板名称已存在')

@@ -34,6 +34,12 @@
     sans-serif;
   container: bugs / inline-size;
 }
+.bugs > iframe {
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  border: 0;
+}
 .bugs svg {
   width: 17px;
   height: 17px;

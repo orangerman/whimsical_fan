@@ -12,12 +12,14 @@ type BoardDocument = { scene: Scene; mode: Mode; slides: string[] }
 type Folder = FileSystemDirectoryHandle | { name: string; remote: true }
 type BoardAction =
   | { kind: 'create' | 'copy'; name: string; submit: (name: string) => Promise<void> }
+  | { kind: 'embed'; name: string; url: string; submit: (name: string, url: string) => Promise<void> }
   | { kind: 'delete'; name: string; folder: string }
 export type BoardRequest = BoardAction & {
-  subject: '项目' | '画板' | '问题看板' | '问题'
+  subject: '项目' | '画板' | '问题看板' | '问题' | '嵌入页面'
   finish: (value?: string) => void
 }
 export type BugBoardInfo = { id: number; name: string }
+export type Embed = { id: string; name: string; url: string; version: number }
 export type BoardStatus = (typeof boardStatuses)[number]
 export type BugSort = 'newest' | 'oldest' | 'priority'
 export type BugFields = { preview: boolean; branch: boolean; reporter: boolean; time: boolean; tint: boolean }
@@ -148,7 +150,7 @@ async function list(folder: Folder, knownFiles: BoardEntry[] = []): Promise<Boar
 }
 
 class FolderViews {
-  collapsedLists = { files: false, bugBoards: false }
+  collapsedLists = { files: false, bugBoards: false, embeds: false }
   canvases = new Map<string, View>()
   bugs = new Map<number, { view?: BugBoardView; drafts: BugBoardDrafts }>()
   recentBugBoard?: number
@@ -160,6 +162,13 @@ class Workspace {
   files: BoardEntry[] = []
   bugBoards: BugBoardInfo[] = []
   bugBoard?: BugBoardInfo
+  embeds: Embed[] = []
+  embed?: Embed
+
+  get outsideCanvas() {
+    return !!(this.bugBoard || this.embed)
+  }
+
   active?: BoardFile
   pending = false
   opening = ''
@@ -296,7 +305,8 @@ class Workspace {
       const reason = error instanceof Error ? error.message : '无法打开画板'
       if (this.opening) {
         const name = this.active ? boardLabel(this.active.handle.name, b.scene.name).label : b.scene.name
-        const current = this.bugBoard ? '仍在问题看板「' + this.bugBoard.name + '」' : '仍在编辑「' + name + '」'
+        const page = this.embed ?? this.bugBoard
+        const current = page ? '仍在' + (this.embed ? '嵌入页面' : '问题看板') + '「' + page.name + '」' : '仍在编辑「' + name + '」'
         b.toast(current + '。' + reason)
       } else if (!(error instanceof DOMException && error.name === 'AbortError')) b.toast(reason)
     } finally {
@@ -346,7 +356,8 @@ class Workspace {
     return this.run(async () => {
       this.folders = await remote.connect(key)
       if (!this.folder && this.folders.length) {
-        const linked = new URLSearchParams(location.search).get('bugs')
+        const params = new URLSearchParams(location.search)
+        const linked = params.get('bugs') || (params.has('embed') && params.get('project'))
         const last = linked || localStorage.getItem('board.lastFolder')
         const name = last && this.folders.includes(last) ? last : this.folders[0]
         await this.switchFolder({ name, remote: true }, linked === name)
@@ -414,14 +425,21 @@ class Workspace {
     b.side = true
     this.bugBoards = []
     this.bugBoard = undefined
-    if ('remote' in folder) await this.listBugBoards()
-    if (linked) {
-      const id = new URLSearchParams(location.search).get('board')
+    this.embeds = []
+    this.embed = undefined
+    if ('remote' in folder) await this.listProjectPages()
+    const params = new URLSearchParams(location.search)
+    if (linked && params.has('embed') && !params.has('bugs')) {
+      const target = this.embeds.find(item => item.id === params.get('embed'))
+      if (target) return this.showPage(target)
+      b.toast('嵌入页面不存在，请从侧栏选择')
+    } else if (linked) {
+      const id = params.get('board')
       const target = id ? this.bugBoards.find(item => String(item.id) === id) : this.bugBoards[0]
       if (target) return this.showBugs(target)
       b.toast('看板不存在，请从侧栏选择')
     }
-    if (new URLSearchParams(location.search).has('bugs')) this.showBugs()
+    if (params.has('bugs') || params.has('embed')) this.showPage()
   }
 
   get collapsedLists() {
@@ -459,28 +477,97 @@ class Workspace {
     }
   }
 
-  private async listBugBoards() {
+  private async listProjectPages() {
     const folder = this.folder
     if (!folder || !('remote' in folder)) return
-    this.setBugBoards(await (await remote.request([folder.name, 'bugs', 'boards'])).json())
+    const [boards, embeds] = await Promise.allSettled([
+      remote.request([folder.name, 'bugs', 'boards']).then(response => response.json()),
+      remote.request([folder.name, 'embeds']).then(response => response.json()),
+    ])
+    if (boards.status === 'fulfilled') this.setBugBoards(boards.value)
+    if (embeds.status === 'fulfilled') this.setEmbeds(embeds.value)
+    else b.toast(embeds.reason.message)
+    if (boards.status === 'rejected') throw boards.reason
   }
 
   showBugs(target?: BugBoardInfo) {
+    this.showPage(target)
+  }
+
+  showPage(target?: BugBoardInfo | Embed) {
     b.close()
     // Only the narrow-screen sidebar overlays the destination view.
-    if ((this.bugBoard || target) && matchMedia('(max-width: 620px)').matches) b.side = false
-    this.bugBoard = target
+    if ((this.outsideCanvas || target) && matchMedia('(max-width: 620px)').matches) b.side = false
+    this.embed = target && 'url' in target ? target : undefined
+    this.bugBoard = target && !('url' in target) ? target : undefined
     const url = new URL(location.href)
-    if (target) {
-      this.views.recentBugBoard = target.id
-      url.searchParams.set('bugs', this.folder!.name)
-      url.searchParams.set('board', String(target.id))
-    } else if (url.searchParams.has('bugs')) {
+    if (url.searchParams.has('bugs')) {
       url.searchParams.delete('bugs')
       url.searchParams.delete('board')
     }
+    if (url.searchParams.has('embed')) {
+      url.searchParams.delete('project')
+      url.searchParams.delete('embed')
+    }
+    if (this.bugBoard) {
+      this.views.recentBugBoard = this.bugBoard.id
+      url.searchParams.set('bugs', this.folder!.name)
+      url.searchParams.set('board', String(this.bugBoard.id))
+    } else if (this.embed) {
+      url.searchParams.set('project', this.folder!.name)
+      url.searchParams.set('embed', this.embed.id)
+    }
     history.replaceState(null, '', url)
     b.render()
+  }
+
+  private setEmbeds(pages: Embed[]) {
+    this.embeds = pages
+    if (!this.embed) return
+    const active = pages.find(page => page.id === this.embed?.id)
+    if (active) this.embed = active
+    else this.showPage()
+  }
+
+  editEmbed(item?: Embed) {
+    return this.run(async () => {
+      await this.ask({
+        kind: 'embed',
+        name: item?.name ?? '',
+        url: item?.url ?? '',
+        submit: async (name, url) => {
+          const path = [this.folder!.name, 'embeds']
+          const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+          if (item) {
+            path.push(item.id)
+            headers['If-Match'] = '"' + item.version + '"'
+          }
+          const result = await remote.request(path, {
+            method: item ? 'PATCH' : 'POST',
+            headers,
+            body: JSON.stringify({ name, url }),
+          })
+          this.setEmbeds(await result.json())
+          if (!item) {
+            this.collapsedLists.embeds = false
+            this.showPage(this.embeds.at(-1))
+          }
+        },
+      }, '嵌入页面')
+    })
+  }
+
+  removeEmbed(item: Embed) {
+    return this.run(async () => {
+      const folder = this.folder!.name
+      const answer = await this.ask({ kind: 'delete', name: item.name, folder }, '嵌入页面')
+      if (answer === undefined) return
+      const result = await remote.request([folder, 'embeds', item.id], {
+        method: 'DELETE', headers: { 'If-Match': '"' + item.version + '"' },
+      })
+      this.setEmbeds(await result.json())
+      b.toast('已移除嵌入页面「' + item.name + '」')
+    })
   }
 
   createBugBoard() {
@@ -545,7 +632,7 @@ class Workspace {
     return this.run(async () => {
       await this.writing?.catch(() => {})
       this.setFiles(await list(this.folder!))
-      await this.listBugBoards()
+      await this.listProjectPages()
       if (this.folders) this.folders = await remote.connect(remote.key)
     })
   }
@@ -583,12 +670,12 @@ class Workspace {
 
   open(name: string) {
     return this.run(async () => {
-      if (this.active?.handle.name === name && this.bugBoard) return this.showBugs()
+      if (this.active?.handle.name === name && this.outsideCanvas) return this.showPage()
       const file = this.files.find(item => item.name === name)
       this.beginOpening(boardLabel(name, file?.title).label)
       await this.flush()
       await this.openFile(name)
-      if (this.bugBoard) this.showBugs()
+      if (this.outsideCanvas) this.showPage()
     })
   }
 
@@ -615,7 +702,7 @@ class Workspace {
       await this.ask({
         kind: copy ? 'copy' : 'create',
         name: copy ? b.scene.name : '未命名',
-        submit: async name => {
+        submit: async (name: string) => {
           this.beginOpening(name)
           try {
             await this.createFile(name, copy)
@@ -648,7 +735,7 @@ class Workspace {
     this.setFiles([...files, { name: filename, title: name }].sort(byFilename))
     if (!copy) {
       this.load(doc, file)
-      if (this.bugBoard) this.showBugs()
+      if (this.outsideCanvas) this.showPage()
       return
     }
     this.checkReady()
