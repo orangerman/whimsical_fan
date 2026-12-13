@@ -392,7 +392,8 @@ export function move(e: ReactPointer<HTMLDivElement>) {
   if (!g) {
     if (b.edit || b.presentation >= 0 || dataset(e.target as Element, 'handle')?.startsWith('side:')) return
     if (!['select', 'pan', 'zoom', 'connector', 'stroke', 'highlighter', 'eraser'].includes(b.tool)) {
-      overlay.ghost = placement(b.snap(p, held.grid))
+      // Follow the pointer continuously until pointer-down applies grid snapping.
+      overlay.ghost = placement(p)
       refresh()
     } else {
       const item = hit(e.target as Element)
