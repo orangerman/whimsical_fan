@@ -970,14 +970,13 @@
   overflow: auto;
   user-select: text;
   overflow-wrap: anywhere;
-  padding: 0 20px 16px;
+  padding: 0;
 }
 .bug-detail {
   position: absolute;
   inset: 0 0 0 auto;
   z-index: 2;
   width: var(--detail-width);
-  padding: 0;
   container-type: inline-size;
   overscroll-behavior: contain;
 }
@@ -1294,7 +1293,6 @@
 .report .attachment-thumb {
   width: 92px;
   height: 62px;
-  scroll-margin-bottom: 160px;
 }
 .report .attachment-thumb img {
   height: 100%;
@@ -1392,12 +1390,25 @@
 .activity small {
   color: var(--muted);
 }
+.bug-modal[open],
 .report,
+.report-fields,
 .report label,
 .report details[open] {
   display: flex;
   flex-direction: column;
+}
+.report {
+  min-height: 0;
+}
+.report-fields,
+.report details[open] {
   gap: 14px;
+}
+.report-fields {
+  overflow: auto;
+  padding: 14px 20px;
+  scroll-padding-block: 14px;
 }
 .report label {
   flex: 1;
@@ -1419,7 +1430,6 @@
   border-radius: 7px;
   background: var(--field);
   padding: 8px 10px;
-  scroll-margin-block: 110px;
 }
 .report :is(input, textarea, select):focus {
   border-color: var(--report-focus);
@@ -1483,7 +1493,12 @@
   transform: rotate(90deg);
 }
 .report-curl textarea {
+  display: block;
+  width: 100%;
   margin-bottom: 12px;
+  font-family: ui-monospace, monospace;
+  white-space: pre-wrap;
+  resize: vertical;
 }
 .file-drop {
   position: relative;
@@ -1513,11 +1528,11 @@
 }
 .report-actions {
   display: grid;
+  flex: none;
   grid-template-columns: minmax(0, 152px) 116px 1fr auto;
   align-items: end;
   gap: 12px;
-  position: sticky;
-  bottom: 0;
+  margin-inline: 20px;
   padding: 14px 0 22px;
   background: var(--header);
   border-top: 1px solid var(--border);
@@ -1567,9 +1582,6 @@
   .file-drop small {
     font-size: 12px;
   }
-  .report :is(input, textarea, select) {
-    scroll-margin-bottom: 150px;
-  }
 }
 .bug-modal {
   --report-focus: #b780ff;
@@ -1577,7 +1589,6 @@
   max-height: 94dvh;
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding-bottom: 0;
   font-size: 15px;
 }
 .light .bug-modal {
@@ -1588,7 +1599,7 @@
 }
 .bug-modal .detail-top {
   min-height: 50px;
-  margin-bottom: 14px;
+  margin-inline: 20px;
   font-size: 19px;
   color: var(--fg);
 }
