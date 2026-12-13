@@ -1307,10 +1307,6 @@
 .report small {
   color: var(--sub);
 }
-.report em {
-  color: #ff656e;
-  font-style: normal;
-}
 .report :is(input, textarea, select) {
   border: 1px solid var(--border);
   border-radius: 7px;
