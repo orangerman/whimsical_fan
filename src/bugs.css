@@ -745,6 +745,18 @@
   font-size: 12px;
   font-weight: 500;
 }
+.bug-area .bug-notify {
+  cursor: default;
+  padding-inline: 7px;
+  font-size: 12px;
+}
+.bug-area .bug-notify button {
+  gap: 3px;
+  font-weight: 500;
+}
+.bug-check svg {
+  color: var(--focus);
+}
 .archive-all svg {
   width: 15px;
   height: 15px;

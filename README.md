@@ -26,6 +26,8 @@
 
 会话用 `wait_for_bug` 按优先级和提交顺序等待，用 `claim_bug` 领取，再用 `update_bug` 回写。每次写入都带上最新的 `version`。创建 worktree 后，用 `status=working` 和 `branch` 回写实际修复分支名。同一次领取内省略 `branch` 会沿用上次的值。可用 `list_bugs` 和 `get_bug` 查询记录。用 `list_bugs` 查询归档记录时传入 `status=archived`。回归通过后，会话提交 `status=done`、`passed=true` 和 `tests`，问题移至「已完成」。缺少信息时提交 `blocked`，测试人员补充后重新排队。会话中断时，可在详情中取消领取，原会话的旧版本写入会被拒绝。
 
+点击「已完成」旁的纸飞机，勾选问题后点「通知合并」，主会话会收到「#1、#5 可以合并了」这样的消息。具体流程由你在各项目的主会话里约定。使用旧监听指令的主会话需重新复制一次监听指令，启用 `wait_for_bug` 的 `notices=true`。通知会保留到主会话用 `ack_bug_notice` 签收。
+
 ## 本地文件夹工作区
 
 1. 在桌面版 Chrome 或 Edge 中通过 localhost 打开本地画布，点击左上角「项目工作区」里的「打开本地文件夹」，选择文件夹并允许读写。
