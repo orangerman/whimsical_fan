@@ -320,18 +320,25 @@ function moveItems(g: Gesture, d: Point, e: ReactPointer) {
     g.selection = new Set(copy.map((i) => i.id))
     b.selection = [...g.selection]
   }
-  let delta = b.snap(d, held.grid)
-  if (e.shiftKey) delta = Math.abs(d.x) > Math.abs(d.y) ? { x: delta.x, y: 0 } : { x: 0, y: delta.y }
+  const locked = e.shiftKey ? (Math.abs(d.x) > Math.abs(d.y) ? 'y' : 'x') : undefined
+  const offset = { ...d }
+  if (locked) offset[locked] = 0
+  const dropping = e.type === 'pointerup'
+  const delta = dropping ? b.snap(offset, held.grid) : offset
+  overlay.guides = []
   if (!held.grid && !e.ctrlKey && !e.metaKey && b.snapObjects && g.target?.type !== 'connector') {
-    const box = { ...g.bounds, ...plus(g.bounds, delta) }
+    const box = { ...g.bounds, ...plus(g.bounds, offset) }
     const result = snapMove(
       box,
       g.source.filter((i) => !g.selection.has(i.id)),
       5 / b.view.z,
     )
-    delta = plus(delta, result.delta)
-    overlay.guides = result.guides
-  } else overlay.guides = []
+    overlay.guides = result.guides.filter((guide) => guide.axis !== locked)
+    // Keep the preview continuous. On drop, visible guides take priority over the grid.
+    if (dropping) {
+      for (const { axis } of overlay.guides) delta[axis] = offset[axis] + result.delta[axis]
+    }
+  }
   return g.source.map((i) => (g.selection.has(i.id) ? moved(i, delta) : i))
 }
 function previewSize(g: Gesture, p: Point, e: ReactPointer) {
@@ -519,6 +526,10 @@ export function up(e: ReactPointer<HTMLDivElement>) {
   if (!g) return
   const { edge, box, ghost, hover } = overlay
   let next = b.items
+  if (g.action === 'move' && g.moved) {
+    const pixel = local(e, e.currentTarget.getBoundingClientRect())
+    next = moveItems(g, minus(b.world(pixel), g.start), e)
+  }
   b.scene = { ...b.scene, items: g.origin }
   clear()
   const item = g.target
