@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { board } from '../src/board.ts'
+import { createAttachmentDraft } from '../src/bugDrafts.ts'
 import { remote } from '../src/remote.ts'
 import { workspace } from '../src/workspace.ts'
 
-test('Round trips keep views by project and board, and discard removed destinations', async t => {
+test('Round trips keep views and drafts by project and board, and discard removed destinations', async t => {
   const location = new URL('http://localhost/')
   const browser = {
     location,
@@ -46,17 +47,37 @@ test('Round trips keep views by project and board, and discard removed destinati
   await workspace.open(orders)
   assert.deepEqual(board.view, view)
   workspace.showBugs(second)
+  const drafts = workspace.bugBoardState(second.id).drafts
+  drafts.update({ submission: 'retry-id', title: '未提交', priority: 'P0' })
+  const input = createAttachmentDraft([])
+  input.update({ reading: true })
+  drafts.replies.set(1, { text: '补充说明', input })
+  workspace.showBugs(first)
+  assert.equal(workspace.bugBoardState(first.id).drafts.snapshot().title, '')
+  assert.equal(workspace.bugBoardState(first.id).drafts.replies.size, 0)
+  workspace.showBugs(second)
   workspace.showBugs()
   assert.deepEqual(workspace.recentBugBoard, second)
 
   await workspace.openServer('乙')
   assert.deepEqual(workspace.recentBugBoard, first)
+  const other = workspace.bugBoardState(second.id).drafts
+  assert.equal(other.snapshot().title, '')
+  assert.equal(other.replies.size, 0)
+  const attachments = [{ name: '截图.png', data: 'data:image/png;base64,YQ==' }]
+  input.update({ files: attachments, reading: false })
   await workspace.open(orders)
   assert.equal(board.view.z, 1)
   await workspace.openServer('甲')
   assert.deepEqual(workspace.recentBugBoard, second)
   await workspace.open(orders)
   assert.deepEqual(board.view, view)
+  const restored = workspace.bugBoardState(second.id).drafts
+  assert.deepEqual(restored.snapshot(), { submission: 'retry-id', title: '未提交', priority: 'P0', busy: false })
+  restored.resetQuick()
+  assert.deepEqual(restored.snapshot(), { submission: '', title: '', priority: 'P2', busy: false })
+  assert.equal(restored.replies.get(1)?.text, '补充说明')
+  assert.deepEqual(restored.replies.get(1)?.input.snapshot().files, attachments)
 
   await workspace.open(stock)
   workspace.showBugs(second)
@@ -66,7 +87,9 @@ test('Round trips keep views by project and board, and discard removed destinati
   assert.deepEqual(workspace.bugBoard, first)
   assert.equal(location.searchParams.get('board'), '1')
   files = [orders, stock]
+  boards = [first, second]
   await workspace.refresh()
+  assert.equal(workspace.bugBoardState(second.id).drafts.replies.size, 0)
   await workspace.open(orders)
   assert.equal(board.view.z, 1)
 })

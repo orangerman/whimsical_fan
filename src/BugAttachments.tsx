@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { ChevronLeft, ChevronRight, Download, Paperclip, Scan, X, ZoomIn, ZoomOut } from 'lucide-react'
+import { createAttachmentDraft, type AttachmentDraft } from './bugDrafts.ts'
 import { attachmentBytes, type Report } from './bugs.ts'
 
 type Files = Report['attachments']
@@ -22,25 +23,24 @@ function readFile(file: File): Promise<Report['attachments'][number]> {
   })
 }
 
-export function useAttachmentInput(initial: Files, existing: Files = []) {
-  const [files, setFiles] = useState(initial)
-  const currentFiles = useRef(files)
-  const queue = useRef<File[][]>([])
-  const [reading, setReading] = useState(false)
-  const [error, setError] = useState('')
-  function replaceFiles(next: Report['attachments']) {
-    currentFiles.current = next
-    setFiles(next)
+export function useAttachmentInput(initial: Files | AttachmentDraft, existing: Files = []) {
+  const [input] = useState(() => Array.isArray(initial) ? createAttachmentDraft(initial) : initial)
+  const state = useSyncExternalStore(input.subscribe, input.snapshot)
+  const { queue } = input
+  function replaceFiles(files: Files) {
+    input.update({ files })
+  }
+  function setError(error: string) {
+    input.update({ error })
   }
   async function add(added: File[]) {
     if (!added.length) return
-    queue.current.push(added)
-    if (queue.current.length > 1) return
-    setReading(true)
-    setError('')
-    while (queue.current.length) {
-      const batch = queue.current[0]
-      const all = [...existing, ...currentFiles.current]
+    queue.push(added)
+    if (queue.length > 1) return
+    input.update({ reading: true, error: '' })
+    while (queue.length) {
+      const batch = queue[0]
+      const all = [...existing, ...input.snapshot().files]
       try {
         const bytes =
           all.reduce((sum, f) => sum + attachmentBytes(f.data), 0) +
@@ -48,15 +48,15 @@ export function useAttachmentInput(initial: Files, existing: Files = []) {
         if (all.length + batch.length > 8 || bytes > 5 * 1024 * 1024)
           throw Error('最多 8 个附件，合计不超过 5 MB')
         const loaded = await Promise.all(batch.map(readFile))
-        replaceFiles([...currentFiles.current, ...loaded])
+        replaceFiles([...input.snapshot().files, ...loaded])
       } catch (e) {
         setError((e as Error).message)
       }
-      queue.current.shift()
+      queue.shift()
     }
-    setReading(false)
+    input.update({ reading: false })
   }
-  return { files, currentFiles, replaceFiles, add, reading, isReading: () => queue.current.length > 0, error, setError }
+  return { ...state, input, replaceFiles, add, setError }
 }
 
 export function BugAttachments({ files, remove }: { files: Files; remove?: (index: number) => void }) {

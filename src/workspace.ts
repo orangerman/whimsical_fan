@@ -1,4 +1,5 @@
 import { board as b } from './board.ts'
+import { createBoardDrafts, type BugBoardDrafts } from './bugDrafts.ts'
 import type { Status, boardStatuses } from './bugs.ts'
 import { modes, type Mode } from './catalog.ts'
 import { validate } from './model.ts'
@@ -142,7 +143,7 @@ async function list(folder: Folder, knownFiles: BoardEntry[] = []): Promise<Boar
 
 class FolderViews {
   canvases = new Map<string, View>()
-  bugs = new Map<number, BugBoardView>()
+  bugs = new Map<number, { view?: BugBoardView; drafts: BugBoardDrafts }>()
   recentBugBoard?: number
 }
 
@@ -409,8 +410,13 @@ class Workspace {
     if (new URLSearchParams(location.search).has('bugs')) this.showBugs()
   }
 
-  get bugViews() {
-    return this.views.bugs
+  bugBoardState(id: number) {
+    let state = this.views.bugs.get(id)
+    if (!state) {
+      state = { drafts: createBoardDrafts() }
+      this.views.bugs.set(id, state)
+    }
+    return state
   }
 
   get recentBugBoard(): BugBoardInfo | undefined {
@@ -420,8 +426,8 @@ class Workspace {
   private setBugBoards(boards: BugBoardInfo[]) {
     this.bugBoards = boards
     const present = new Set(boards.map(item => item.id))
-    for (const id of this.bugViews.keys()) {
-      if (!present.has(id)) this.bugViews.delete(id)
+    for (const id of this.views.bugs.keys()) {
+      if (!present.has(id)) this.views.bugs.delete(id)
     }
     if (this.bugBoard) {
       const active = boards.find(item => item.id === this.bugBoard?.id)

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent } from 'react'
 import { flushSync } from 'react-dom'
 import {
   Archive,
@@ -37,6 +37,7 @@ import {
 } from 'lucide-react'
 import './bugs.css'
 import { BugAttachments, useAttachmentInput } from './BugAttachments.tsx'
+import { defaultPriority, type ReplyDraft } from './bugDrafts.ts'
 import { BugStatus, BugTools, Card, Person, Popover, Priority, PrioritySelect, labels } from './BugViews.tsx'
 import { BugBoardRename } from './Chrome.tsx'
 import { board as canvas } from './board.ts'
@@ -48,7 +49,6 @@ import { boardStatuses, bugSearchTerm, matchesBug, report as reportSchema, statu
 
 const inboxOrder: BoardStatus[] = ['blocked', 'working', 'pending', 'done']
 const pageSize = 5
-const defaultPriority = 'P2'
 const descriptions = {
   description: '问题描述',
   steps: '复现步骤',
@@ -290,7 +290,7 @@ function ReportDialog({
   failure: string
 }) {
   const [submission] = useState(() => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'))
-  const { files, currentFiles, replaceFiles, add, reading, isReading, error, setError } = useAttachmentInput(bug?.attachments ?? [])
+  const { files, input, replaceFiles, add, reading, error, setError } = useAttachmentInput(bug?.attachments ?? [])
   const dialog = useRef<HTMLDialogElement>(null)
   const discard = useRef<HTMLDialogElement>(null)
   const form = useRef<HTMLFormElement>(null)
@@ -304,8 +304,8 @@ function ReportDialog({
 
   function hasChanges() {
     const original = bug?.attachments ?? []
-    const current = currentFiles.current
-    if (isReading() || current.length !== original.length) return true
+    const { files: current, reading } = input.snapshot()
+    if (reading || current.length !== original.length) return true
     if (current.some((file, i) => file.name !== original[i].name || file.data !== original[i].data)) return true
     return Array.from(new FormData(form.current!)).some(([name, value]) => value !== initial.current!.get(name))
   }
@@ -332,7 +332,8 @@ function ReportDialog({
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (isReading()) return
+    const { files, reading } = input.snapshot()
+    if (reading) return
     const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>
     if (!data.title.trim()) {
       if (!data.description.trim() && !files.length) return setMissingContent(true)
@@ -440,7 +441,7 @@ function ReportDialog({
       <BugAttachments
         files={files}
         remove={(index) => {
-          replaceFiles(currentFiles.current.filter((_, n) => n !== index))
+          replaceFiles(input.snapshot().files.filter((_, n) => n !== index))
           setError('')
         }}
       />
@@ -502,23 +503,22 @@ function ReportDialog({
   )
 }
 
-type Reply = { text: string; files: Report['attachments'] }
-
 function FollowUp({ bug, drafts, busy, save }: {
   bug: Bug
-  drafts: Map<number, Reply>
+  drafts: Map<number, ReplyDraft>
   busy: boolean
   save: (report: Report) => void
 }) {
   const draft = drafts.get(bug.id)
   const [text, setText] = useState(draft?.text ?? '')
-  const { files, add, replaceFiles, error, setError, reading } = useAttachmentInput(draft?.files ?? [], bug.attachments)
+  const { files, input, add, replaceFiles, error, setError, reading } = useAttachmentInput(draft?.input ?? [], bug.attachments)
   useLayoutEffect(() => {
-    if (text || files.length) drafts.set(bug.id, { text, files })
+    if (text || files.length || reading) drafts.set(bug.id, { text, input })
     else drafts.delete(bug.id)
-  }, [bug.id, text, files, drafts])
+  }, [bug.id, text, input, files, reading, drafts])
   function submit(event: FormEvent) {
     event.preventDefault()
+    const { files, reading } = input.snapshot()
     if (reading || busy || (!text.trim() && !files.length)) return
     const description = [bug.description, text.trim() && '补充信息\n' + text.trim()].filter(Boolean).join('\n\n')
     if (description.length > 16000) return setError('补充后描述超过 16000 字，请在编辑窗口精简内容')
@@ -606,8 +606,8 @@ export default function BugBoard({ project, board }: { project: string; board: B
 2. 先 git fetch origin，查询远端默认分支。优先使用默认分支对应的 origin/master 或 origin/main。若只有其中一个存在就用它，若两者都有且默认分支无法确定，优先 origin/master。以该远端分支最新提交为起点，用 git worktree add -b 新建独立分支和 worktree，分支名和路径包含问题编号及唯一后缀。将 worktree 关联到本会话，只在其中复现、修改和测试。拉取失败、找不到基线或无法创建 worktree 时报告阻塞。
 3. 创建 worktree 后立即用 update_bug 回写 status=working，在 branch 字段填写实际修复分支名。后续用最新 version 逐步回写进度，分支变化时同步更新 branch。发生版本冲突时重新读取，领取失效就停止。无法复现、环境阻塞或需人工处理时标记 blocked 并说明原因。仅在回归通过后提交 status=done、passed=true，在 message 中说明根因，填写 files、tests 和已有的 commit。完成后结束本次工作，不监听其他问题。`
 
-  const views = workspace.bugViews
-  const saved = views.get(board.id)
+  const state = workspace.bugBoardState(board.id)
+  const { view: saved, drafts } = state
   const scroll = useRef<BugBoardView['scroll']>(saved?.scroll ?? {})
   const [data, setData] = useState<BoardData>()
   const [selected, select] = useState(saved?.selected)
@@ -628,16 +628,13 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const [columns, setColumns] = useState<BoardStatus[]>(saved?.columns ?? [...boardStatuses])
   const [collapsed, setCollapsed] = useState<Status[]>(saved?.collapsed ?? [])
   const [dragging, setDragging] = useState<BoardStatus>()
-  const [quick, setQuick] = useState('')
-  const [title, setTitle] = useState('')
-  const [quickPriority, setQuickPriority] = useState(defaultPriority)
-  const drafts = useRef(new Map<number, Reply>())
+  const { submission, title, priority: quickPriority, busy } = useSyncExternalStore(drafts.subscribe, drafts.snapshot)
+  const { setBusy, resetQuick } = drafts
   const [autoPick, setAutoPick] = useState(saved?.autoPick ?? true)
   const [wide, setWide] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
   const [offline, setOffline] = useState('')
-  const [busy, setBusy] = useState(false)
   const [undo, setUndo] = useState<{ archived: boolean; targets: ArchiveTarget[] }>()
   const [refresh, reload] = useState(0)
   const [renaming, setRenaming] = useState(false)
@@ -678,11 +675,11 @@ export default function BugBoard({ project, board }: { project: string; board: B
   }, [])
 
   useLayoutEffect(() => {
-    views.set(board.id, {
+    state.view = {
       view, query, priority, reporter, sort, fields: visible, columns, collapsed, normalFolds, filteredFolds,
       limits, selected, autoPick, expanded, scroll: scroll.current,
-    })
-  }, [views, board.id, view, query, priority, reporter, sort, visible, columns, collapsed,
+    }
+  }, [state, view, query, priority, reporter, sort, visible, columns, collapsed,
     normalFolds, filteredFolds, limits, selected, autoPick, expanded])
 
   useEffect(() => {
@@ -696,6 +693,8 @@ export default function BugBoard({ project, board }: { project: string; board: B
   }, [data, selected, auto, active?.id, searching, autoPick, wide, view])
 
   useEffect(() => {
+    // A previous mount may still be submitting this board's draft.
+    if (busy) return
     const controller = new AbortController()
     const { signal } = controller
     let timer = 0
@@ -726,7 +725,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
       controller.abort()
       clearTimeout(timer)
     }
-  }, [project, board.id, refresh, query, archived])
+  }, [project, board.id, refresh, query, archived, busy])
 
   useEffect(() => {
     if (!active || editing) return
@@ -879,12 +878,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
   }
   function quickAdd() {
     setCollapsed(items => items.filter(s => s !== 'pending'))
-    setQuick(current => current || Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'))
-  }
-  function resetQuick() {
-    setQuick('')
-    setTitle('')
-    setQuickPriority(defaultPriority)
+    if (!submission) drafts.update({ submission: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-') })
   }
   function moveColumn(target: Status) {
     if (!dragging || dragging === target || target === 'archived') return
@@ -982,6 +976,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ version: bug.version }),
       })
+      drafts.replies.delete(bug.id)
       setData((data) => data && { ...data, bugs: data.bugs.filter((item) => item.id !== bug.id) })
       setDetail(undefined)
       open()
@@ -1013,7 +1008,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
         if (action === 'reply') canvas.toast(`问题 #${saved.id} 已重新排队`)
       }
       if (action === 'quick') resetQuick()
-      if (action === 'reply') drafts.current.delete(saved.id)
+      if (action === 'reply') drafts.replies.delete(saved.id)
       if (action !== 'quick') {
         setDetail(undefined)
         const next = action === 'reply' ? ordered.find(b => b.status === 'blocked' && b.id !== saved.id) : undefined
@@ -1136,24 +1131,24 @@ export default function BugBoard({ project, board }: { project: string; board: B
                     </h3>
                     {!closed && (
                       <div className="bug-rows">
-                        {!list && status === 'pending' && quick && (
+                        {!list && status === 'pending' && submission && (
                           <form className="bug-quick" onSubmit={e => {
                             e.preventDefault()
                             if (!title.trim() || busy) return
                             const reporter = localStorage.getItem('bug.reporter') || '匿名'
                             const report = { title: title.trim(), reporter, priority: quickPriority }
-                            void save({ submission: quick, report }, 'quick')
+                            void save({ submission, report }, 'quick')
                           }}>
                             <input autoFocus disabled={busy} value={title} maxLength={160} aria-label="问题标题"
-                              placeholder="问题标题" onChange={e => setTitle(e.target.value)}
+                              placeholder="问题标题" onChange={e => drafts.update({ title: e.target.value })}
                               onKeyDown={e => {
-                                if (e.key === 'Escape' && !composing(e) && !busy) setQuick('')
+                                if (e.key === 'Escape' && !composing(e) && !busy) drafts.update({ submission: '' })
                               }} />
                             <div className="bug-line">
                               <PrioritySelect
                                 disabled={busy}
                                 value={quickPriority}
-                                onChange={e => setQuickPriority(e.target.value)}
+                                onChange={e => drafts.update({ priority: e.target.value })}
                               />
                               <span className="spacer" />
                               <button type="button" disabled={busy} onClick={resetQuick}>取消</button>
@@ -1172,7 +1167,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
                             <ChevronDown />展示更多（剩余 {items.length - limit} 条）
                           </button>
                         )}
-                        {!list && status === 'pending' && !quick && (
+                        {!list && status === 'pending' && !submission && (
                           <button className="bug-add" onClick={quickAdd}><Plus />添加问题</button>
                         )}
                         {!items.length && status !== 'pending' && <p>{archived ? '暂无已归档的问题' : '暂无问题'}</p>}
@@ -1276,7 +1271,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
             {current ? (
               <Detail key={current.id} bug={current}>
                 {current.status === 'blocked' && current.version === displayed.version && (
-                  <FollowUp bug={current} drafts={drafts.current} busy={busy}
+                  <FollowUp bug={current} drafts={drafts.replies} busy={busy}
                     save={report => void save({ id: current.id, version: current.version, report }, 'reply')} />
                 )}
               </Detail>
