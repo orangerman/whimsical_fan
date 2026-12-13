@@ -43,7 +43,7 @@ import { workspace, type BoardStatus, type BugBoardInfo, type BugBoardView } fro
 import { MissingBugResource, remote } from './remote.ts'
 import { CodeText } from './code.tsx'
 import type { Bug, Report, Summary, Status } from './bugs.ts'
-import { boardStatuses, bugSearchTerm, matchesBug, report as reportSchema } from './bugs.ts'
+import { boardStatuses, bugSearchTerm, matchesBug, report as reportSchema, statusHistory } from './bugs.ts'
 
 const inboxOrder: BoardStatus[] = ['blocked', 'working', 'pending', 'done']
 const pageSize = 5
@@ -173,8 +173,7 @@ function Detail({ bug, children }: { bug: Bug; children?: React.ReactNode }) {
           <Sparkles />
           修复动态
         </h3>
-        {bug.history
-          .slice()
+        {statusHistory(bug)
           .reverse()
           .map((item, index) => (
             <div className="activity" key={index}>

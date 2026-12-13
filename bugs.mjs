@@ -157,7 +157,10 @@ function read(db, id, withFiles = false, board) {
 }
 
 function update(db, bug, change, activity, fields) {
-  const history = JSON.stringify([...bug.history, { ...activity, time: Date.now() }])
+  // Capture the last legacy entry's status while it is still known.
+  const last = bug.history.at(-1)
+  if (last) last.status ??= bug.status
+  const history = JSON.stringify([...bug.history, { ...activity, time: Date.now(), status: change.status }])
   const result = db
     .prepare(
       `UPDATE bugs SET version=version+1,status=?,session=?,history=?,
@@ -191,7 +194,7 @@ function submit(db, input, board) {
   }
   const time = Date.now()
   const target = board ?? boards(db)[0]?.id ?? fail(404, '请先新建看板')
-  const history = JSON.stringify([{ time, message: data.reporter + ' 提交了问题' }])
+  const history = JSON.stringify([{ time, status: 'pending', message: data.reporter + ' 提交了问题' }])
   const result = db
     .prepare(
       'INSERT INTO bugs(created,report,history,attachments,submission,board) VALUES(?,?,?,?,?,?) ON CONFLICT(submission) DO NOTHING',
