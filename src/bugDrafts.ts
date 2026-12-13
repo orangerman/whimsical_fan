@@ -1,4 +1,4 @@
-import type { Report } from './bugs.ts'
+import { defaultPriority, type Report } from './bugs.ts'
 
 // A file read or a submission can finish after the form has been remounted.
 // Keep its state with the board view and notify the currently mounted form.
@@ -27,7 +27,6 @@ export function createAttachmentDraft(files: Report['attachments']) {
 
 export type AttachmentDraft = ReturnType<typeof createAttachmentDraft>
 export type ReplyDraft = { text: string; input: AttachmentDraft }
-export const defaultPriority = 'P2'
 const emptyQuick = { submission: '', title: '', priority: defaultPriority }
 
 export function createBoardDrafts() {

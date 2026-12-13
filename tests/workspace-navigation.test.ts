@@ -59,6 +59,7 @@ test('A bug board link restores its project canvas and round trips keep views an
   assert.deepEqual(board.view, view)
   workspace.showBugs(second)
   const drafts = workspace.bugBoardState(second.id).drafts
+  assert.equal(drafts.snapshot().priority, 'P1')
   drafts.update({ submission: 'retry-id', title: '未提交', priority: 'P0' })
   const input = createAttachmentDraft([])
   input.update({ reading: true })
@@ -86,7 +87,7 @@ test('A bug board link restores its project canvas and round trips keep views an
   const restored = workspace.bugBoardState(second.id).drafts
   assert.deepEqual(restored.snapshot(), { submission: 'retry-id', title: '未提交', priority: 'P0', busy: false })
   restored.resetQuick()
-  assert.deepEqual(restored.snapshot(), { submission: '', title: '', priority: 'P2', busy: false })
+  assert.deepEqual(restored.snapshot(), { submission: '', title: '', priority: 'P1', busy: false })
   assert.equal(restored.replies.get(1)?.text, '补充说明')
   assert.deepEqual(restored.replies.get(1)?.input.snapshot().files, attachments)
 

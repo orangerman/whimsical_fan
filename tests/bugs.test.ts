@@ -55,13 +55,15 @@ test('New and edited bugs accept a title, description or attachment alone and re
   assert.equal(bug.title, '打开订单 页面空白')
   assert.equal(bug.description, description)
   assert.equal(bug.reporter, '匿名')
-  assert.equal(bug.priority, 'P2')
+  assert.equal(bug.priority, 'P1')
   const long = '长'.repeat(159) + '💡详情'
   const custom = await (await save({ description: long, reporter: '小林', priority: 'P0' })).json()
   assert.equal(custom.title, '长'.repeat(159))
   assert.equal(custom.description, long)
   assert.equal(custom.reporter, '小林')
   assert.equal(custom.priority, 'P0')
+  const updated = await (await save({ description }, custom)).json()
+  assert.equal(updated.priority, 'P0')
 
   assert.equal((await save({ description: '   ' }, titleOnly)).status, 400)
   const edited = await (await save({ description }, titleOnly)).json()
@@ -70,6 +72,15 @@ test('New and edited bugs accept a title, description or attachment alone and re
   assert.equal((await save({ attachments }, titleOnly)).status, 409)
   const withImage = await (await save({ attachments }, edited)).json()
   assert.equal(withImage.title, imageOnly.title)
+})
+
+test('Retrying a submission with its default priority explicitly set returns the same bug', async (t) => {
+  const { post } = await fixture(t)
+  const submission = randomUUID()
+  const report = { title: '页面异常' }
+  const bug = await (await post({ submission, report })).json()
+  const retry = await (await post({ submission, report: { ...report, priority: 'P1' } })).json()
+  assert.equal(retry.id, bug.id)
 })
 
 test('Card previews load the first image only through the authenticated board route', async (t) => {
