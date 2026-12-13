@@ -743,7 +743,7 @@
   }
   aside {
     position: absolute;
-    top: 45px;
+    top: var(--header-height);
     bottom: 0;
     z-index: 40;
     width: 245px;
