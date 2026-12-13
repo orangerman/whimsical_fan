@@ -245,12 +245,14 @@ async function wait(folder, { session, board, notices }) {
       const result = database(folder, (db) => {
         checkBoard(db, board)
         if (notices) {
-          const notice = db.prepare('SELECT * FROM bug_notices WHERE ? IS NULL OR board=? ORDER BY id LIMIT 1')
+          const notice = db.prepare(
+            "SELECT id,board,bugs FROM bug_notices WHERE action='merge' AND (? IS NULL OR board=?) ORDER BY id LIMIT 1",
+          )
             .get(board ?? null, board ?? null)
           if (notice) {
             const bugs = JSON.parse(notice.bugs)
             const ids = bugs.map(bug => '#' + bug.id).join('、')
-            const message = ids + (notice.action === 'merge' ? ' 可以合并了' : ' 可以部署了')
+            const message = ids + ' 可以合并了'
             return { notice: { ...notice, bugs, message } }
           }
         }
@@ -373,11 +375,11 @@ export function bugRoutes(router) {
     sendList(res, bugSearchTerm(req.body.term), req.body.archived === true)
   })
   const targets = z.array(z.strictObject({ id, version })).min(1)
-  const notice = z.strictObject({ action: z.enum(['merge', 'deploy']), bugs: targets })
+  const notice = z.strictObject({ bugs: targets })
   router.post(scoped + '/notices', express.json({ limit: '1mb' }), (req, res) => {
     const parsed = notice.safeParse(req.body)
     if (!parsed.success) return res.sendStatus(400)
-    const { action, bugs } = parsed.data
+    const { bugs } = parsed.data
     const { folder, board } = res.locals
     bugs.sort((a, b) => a.id - b.id)
     if (bugs.some((bug, i) => bug.id === bugs[i - 1]?.id)) return res.sendStatus(400)
@@ -388,8 +390,8 @@ export function bugRoutes(router) {
       for (const bug of bugs) {
         if (!done.get(board, bug.id, bug.version)) fail(409, '问题已更新，请核对后重试')
       }
-      db.prepare('INSERT INTO bug_notices(board, action, bugs) VALUES(?,?,?) ON CONFLICT DO NOTHING')
-        .run(board, action, JSON.stringify(bugs))
+      db.prepare("INSERT INTO bug_notices(board, action, bugs) VALUES(?,'merge',?) ON CONFLICT DO NOTHING")
+        .run(board, JSON.stringify(bugs))
       db.exec('COMMIT')
     })
     res.sendStatus(204)

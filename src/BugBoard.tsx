@@ -705,7 +705,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
 
 主会话：
 1. 用稳定的主会话 session 和 notices=true 循环调用 wait_for_bug，超时或返回空值就继续等待。
-收到 notice 时，这是给主会话的通知。用通知的 id 调用 ack_bug_notice，仅签收成功后处理。向我转述 message，用 get_bug 核对 bugs 中各项仍为 done 且 version 匹配。按我在主会话约定的项目流程处理 merge（可以合并）或 deploy（可以部署）。流程未约定或记录已变化时先问我。通知无需领取或分派问题，处理后继续监听。
+收到 notice 时，这是给主会话的通知。用通知的 id 调用 ack_bug_notice，仅签收成功后处理。向我转述 message，用 get_bug 核对 bugs 中各项仍为 done 且 version 匹配。按我在主会话约定的项目流程合并。流程未约定或记录已变化时先问我。通知无需领取或分派问题，处理后继续监听。
 2. 收到问题后，为本次领取生成独立的工作 session（如 bug-<id>-<UUID>），用它和返回的 id、version 调用 claim_bug。领取冲突就继续监听，只有领取成功才创建会话。
 3. 每个问题新建一个在 Codex 会话列表中独立可见的会话，标题严格使用「#<id> <title>」，用领取结果中的编号和原始标题替换占位符。传入项目、看板编号、问题 id、工作 session、领取后的 version 和下方工作指令。异步启动后立即继续监听，允许多个问题并行处理。
 4. 若无法创建独立会话，用该工作 session 和最新 version 调用 update_bug 标记 blocked，说明原因并告知我。不要在主会话中修复。
@@ -1108,17 +1108,17 @@ export default function BugBoard({ project, board }: { project: string; board: B
     const timer = window.setTimeout(() => setUndo(undefined), 5500)
     return () => window.clearTimeout(timer)
   }, [undo])
-  async function notify(action: 'merge' | 'deploy') {
+  async function notifyMerge() {
     if (busy || !noticeTargets?.length) return
     setBusy(true)
     try {
       await remote.request([...path, 'notices'], {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, bugs: noticeTargets }),
+        body: JSON.stringify({ bugs: noticeTargets }),
       })
       setNoticeTargets(undefined)
-      canvas.toast('通知已发送，等待主会话接收')
+      canvas.toast('合并通知已发送，等待主会话接收')
     } catch (e) {
       canvas.toast((e as Error).message)
     } finally {
@@ -1317,8 +1317,9 @@ export default function BugBoard({ project, board }: { project: string; board: B
                           <X />已选 {picking.length}
                         </button>
                         <span className="spacer" />
-                        <button title="通知主会话可以合并" disabled={busy || !picking.length} onClick={() => void notify('merge')}>可以合并</button>
-                        <button title="通知主会话可以部署" disabled={busy || !picking.length} onClick={() => void notify('deploy')}>可以部署</button>
+                        <button title="通知主会话可以合并" disabled={busy || !picking.length} onClick={notifyMerge}>
+                          <Send />通知合并
+                        </button>
                       </h3>
                     ) : (
                       <h3 className="bug-line" draggable={!list && status !== 'archived'}
@@ -1341,7 +1342,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
                         )}
                         {status === 'done' && items.length > 0 && (
                           <>
-                            <button title="通知主会话" aria-label="通知主会话" disabled={busy || searching}
+                            <button title="选择任务通知主会话合并" aria-label="选择任务通知主会话合并" disabled={busy || searching}
                               onClick={() => {
                                 unfold(items[0])
                                 setNoticeTargets([])
