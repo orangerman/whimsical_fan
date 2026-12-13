@@ -262,6 +262,9 @@ function Editor({
 }) {
   const [submission] = useState(() => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'))
   const [files, setFiles] = useState(bug?.attachments || [])
+  const description = useRef<HTMLTextAreaElement>(null)
+  const [expanded, setExpanded] = useState(false)
+  const toggleLabel = expanded ? '收起问题描述' : '展开问题描述'
   const currentFiles = useRef(files)
   const queue = useRef<File[][]>([])
   const [reading, setReading] = useState(false)
@@ -324,24 +327,42 @@ function Editor({
           placeholder={bug ? undefined : '留空时自动使用问题描述生成标题'}
         />
       </label>
-      {(bug ? fields : (['description'] as const)).map((key) => (
-        <label key={key}>
-          {descriptions[key]}{!bug && ' *'}
+      <div className="report-description">
+        <label>
+          问题描述{!bug && ' *'}
           <textarea
-            name={key}
+            ref={description}
+            name="description"
             required={!bug}
-            placeholder={key === 'description' ? '可直接粘贴图片，图片将作为附件上传' : undefined}
+            placeholder="粘贴图片可添加附件"
             maxLength={16000}
-            rows={!bug ? 6 : key === 'description' ? 3 : 2}
-            defaultValue={bug?.[key]}
+            rows={expanded ? 6 : 1}
+            defaultValue={bug?.description}
             onPaste={(event) => {
-              if (key !== 'description') return
               const images = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'))
               if (!images.length) return
               event.preventDefault()
               void add(images)
             }}
           />
+        </label>
+        <button
+          type="button"
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          aria-expanded={expanded}
+          onClick={() => {
+            setExpanded(!expanded)
+            description.current?.focus()
+          }}
+        >
+          {expanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+        </button>
+      </div>
+      {bug && fields.filter((key) => key !== 'description').map((key) => (
+        <label key={key}>
+          {descriptions[key]}
+          <textarea name={key} maxLength={16000} rows={2} defaultValue={bug[key]} />
         </label>
       ))}
       <RequestFields bug={bug} />

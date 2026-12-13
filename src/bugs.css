@@ -525,6 +525,14 @@
   color: var(--fg);
   resize: vertical;
 }
+.report-description textarea {
+  resize: none;
+}
+.report-description button {
+  display: flex;
+  margin-left: auto;
+  color: var(--sub);
+}
 .report details {
   color: var(--blue);
 }
