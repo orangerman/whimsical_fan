@@ -21,6 +21,7 @@ import { itemBox } from './geometry.ts'
 import { bounds, intersects } from './types.ts'
 
 const BugBoard = lazy(() => import('./BugBoard.tsx'))
+const EmbeddedPage = lazy(() => import('./EmbeddedPage.tsx'))
 
 class BugBoardBoundary extends Component<{ children: ReactNode }> {
   state = { failed: false }
@@ -248,13 +249,20 @@ function BoardDialog({ request }: { request: BoardRequest }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState(request.name)
+  const [url, setUrl] = useState(request.kind === 'embed' ? request.url : '')
   const [error, setError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const { subject } = request
   const bugBoard = subject === '问题看板'
   const name = subject === '画板' ? value.trim().replace(/\.board\.json$/i, '').trim() : value.trim()
   const deleting = request.kind === 'delete'
-  const action = { delete: '永久删除', copy: '另存为', create: '新建' }[request.kind]
+  const embed = subject === '嵌入页面'
+  const action = {
+    delete: embed ? '移除' : '永久删除',
+    copy: '另存为',
+    create: '新建',
+    embed: request.name ? '保存' : '嵌入',
+  }[request.kind]
 
   useLayoutEffect(() => {
     dialog.current!.showModal()
@@ -276,7 +284,8 @@ function BoardDialog({ request }: { request: BoardRequest }) {
     setSubmitting(true)
     setError('')
     try {
-      await request.submit(name)
+      if (request.kind === 'embed') await request.submit(name, url.trim())
+      else await request.submit(name)
     } catch (e) {
       setSubmitting(false)
       setError(e instanceof Error ? e.message : '保存' + subject + '失败，请重试')
@@ -312,9 +321,30 @@ function BoardDialog({ request }: { request: BoardRequest }) {
         void submit()
       }}>
         <h2 id="board-dialog-title">
-          {deleting ? '删除' + subject + '？' : request.kind === 'copy' ? '画板另存为' : action + subject}
+          {embed ? (deleting ? '移除嵌入页面？' : request.name ? '编辑嵌入页面' : '嵌入页面')
+            : deleting ? '删除' + subject + '？' : request.kind === 'copy' ? '画板另存为' : action + subject}
         </h2>
-        {deleting ? (
+        {request.kind === 'embed' ? (
+          <>
+            <label>页面名称
+              <input ref={input} value={value} readOnly={submitting} maxLength={80}
+                placeholder="例如：订单造数" required onChange={event => {
+                  setValue(event.target.value)
+                  setError('')
+                }} />
+            </label>
+            <label>页面地址
+              <input type="url" value={url} readOnly={submitting} maxLength={4096} required
+                placeholder="https://example.com/tools/orders" onChange={event => {
+                  setUrl(event.target.value)
+                  setError('')
+                }} />
+            </label>
+            <p>请使用允许嵌入的 HTTP 或 HTTPS 页面。项目成员都能看到此入口。</p>
+          </>
+        ) : deleting && embed ? (
+          <p id="board-delete-description">从「{request.folder}」移除<strong>「{request.name}」</strong>的入口？</p>
+        ) : deleting ? (
           <p id="board-delete-description">
             将永久删除「{request.folder}」中的{subject}<strong>「{request.name}」</strong>
             {bugBoard && '及全部问题、附件和修复记录'}
@@ -339,7 +369,8 @@ function BoardDialog({ request }: { request: BoardRequest }) {
         {error && <p className="failed" id="board-name-error" role="alert">{error}</p>}
         <div className="board-dialog-actions">
           <button type="button" onClick={cancel} disabled={submitting}>取消</button>
-          <button className={deleting ? 'primary danger' : 'primary'} disabled={submitting || (bugBoard && !deleting && !name)}>
+          <button className={deleting ? 'primary danger' : 'primary'}
+            disabled={submitting || (bugBoard && !deleting && !name) || (request.kind === 'embed' && (!name || !url.trim()))}>
             {submitting ? '保存中…' : action}
           </button>
         </div>
@@ -353,9 +384,11 @@ function App() {
   useTimer()
   const showing = b.presentation >= 0
   const bugs = workspace.bugBoard
+  const embed = workspace.embed
+  const outsideCanvas = workspace.outsideCanvas
   useEffect(() => {
-    document.title = bugs ? bugs.name + ' · 问题看板' : b.scene.name + ' · 画板'
-  }, [b.scene.name, bugs])
+    document.title = embed ? embed.name + ' · 测试造数' : bugs ? bugs.name + ' · 问题看板' : b.scene.name + ' · 画板'
+  }, [b.scene.name, bugs, embed])
   useEffect(() => {
     function close(e: KeyboardEvent) {
       if (e.key === 'Escape' && (e.target as HTMLElement).closest('input,textarea:not(.canvas-input)')) b.close()
@@ -365,18 +398,22 @@ function App() {
   }, [])
   return (
     <div
-      className={'app ' + (b.light ? 'light ' : '') + (bugs ? 'bug-workspace' : showing ? 'presenting' : '')}
-      style={{ '--accent': bugs ? undefined : accent[b.mode] } as CSSProperties}
+      className={'app ' + (b.light ? 'light ' : '') + (outsideCanvas ? 'bug-workspace' : showing ? 'presenting' : '')}
+      style={{ '--accent': outsideCanvas ? undefined : accent[b.mode] } as CSSProperties}
     >
-      {!showing && !bugs && <Header />}
+      {!showing && !outsideCanvas && <Header />}
       <div className="layout" inert={!!workspace.opening}>
         {b.side && !showing && <Sidebar />}
-        {b.side && bugs && <button className="bug-shade" aria-label="收起侧边栏" onClick={() => {
+        {b.side && outsideCanvas && <button className="bug-shade" aria-label="收起侧边栏" onClick={() => {
           b.side = false
           b.render()
         }} />}
         <main>
-          {bugs ? (
+          {embed ? (
+            <Suspense fallback={<p>加载页面…</p>}>
+              <EmbeddedPage project={workspace.folder!.name} page={embed} />
+            </Suspense>
+          ) : bugs ? (
             <BugBoardBoundary key={workspace.folder!.name + '/' + bugs.id}>
               <Suspense fallback={<p>加载看板…</p>}>
                 <BugBoard project={workspace.folder!.name} board={bugs} />

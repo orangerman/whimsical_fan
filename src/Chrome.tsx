@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { board as b, type CardDraft } from './board.ts'
 import { workspace, boardLabel, extension, type BugBoardInfo } from './workspace.ts'
 import { ProjectPicker } from './ProjectPicker.tsx'
-import { Columns3 } from 'lucide-react'
+import { AppWindow, Columns3, Plus } from 'lucide-react'
 import {
   cardColors,
   components,
@@ -497,7 +497,7 @@ export function Header() {
   )
 }
 
-const boardListLabels = { files: '画板', bugBoards: '问题看板', outline: '画板大纲' }
+const boardListLabels = { files: '画板', bugBoards: '问题看板', embeds: '测试造数', outline: '画板大纲' }
 
 function BoardListToggle({ list }: { list: keyof typeof workspace.collapsedLists }) {
   const collapsed = workspace.collapsedLists[list]
@@ -565,6 +565,35 @@ function BugBoardFiles() {
   )
 }
 
+function EmbedFiles() {
+  return (
+    <>
+      <strong>
+        <BoardListToggle list="embeds" />
+        <Btn label="刷新嵌入页面" icon="rotate" size={15} onClick={() => workspace.refresh()} />
+      </strong>
+      <div id="embeds" hidden={workspace.collapsedLists.embeds}>
+        <div className="board-files">
+          {workspace.embeds.map(item => {
+            const active = workspace.embed?.id === item.id
+            return (
+              <div key={item.id} className={'board-file' + (active ? ' chosen' : '')}>
+                <button className="row" title={item.name} aria-current={active} onClick={() => workspace.showPage(item)}>
+                  <AppWindow size={16} />
+                  <span>{item.name}</span>
+                </button>
+                <Btn label={'编辑嵌入页面「' + item.name + '」'} icon="draw" size={15} onClick={() => workspace.editEmbed(item)} />
+                <Btn label={'移除嵌入页面「' + item.name + '」'} icon="delete" size={15} onClick={() => workspace.removeEmbed(item)} />
+              </div>
+            )
+          })}
+        </div>
+        <button className="row" onClick={() => workspace.editEmbed()}><Plus size={16} />嵌入页面</button>
+      </div>
+    </>
+  )
+}
+
 export function Sidebar() {
   const folder = workspace.folder
   return (
@@ -589,7 +618,7 @@ export function Sidebar() {
             <div id="files" className="board-files" hidden={workspace.collapsedLists.files}>
               {workspace.files.map(({ name, title }) => {
                 const current = workspace.active?.handle.name === name
-                const active = !workspace.bugBoard && current
+                const active = !workspace.outsideCanvas && current
                 const { heading, renamed, label } = boardLabel(name, current ? b.scene.name : title)
                 return (
                   <div key={name} className={'board-file' + (active ? ' chosen' : '')}>
@@ -614,10 +643,11 @@ export function Sidebar() {
               {!workspace.files.length && <p>点击上方的 ＋ 新建画板。</p>}
             </div>
             {'remote' in folder && <BugBoardFiles key={folder.name} />}
+            {'remote' in folder && <EmbedFiles />}
           </>
         )}
       </fieldset>
-      {!workspace.bugBoard && <BoardOutline />}
+      {!workspace.outsideCanvas && <BoardOutline />}
     </aside>
   )
 }
