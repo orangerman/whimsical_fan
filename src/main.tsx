@@ -418,12 +418,7 @@ function App() {
     </div>
   )
 }
-const lightPreference = matchMedia('(prefers-color-scheme: light)')
-b.light = lightPreference.matches
-lightPreference.addEventListener('change', (e) => {
-  b.light = e.matches
-  b.render()
-})
+b.watchTheme()
 document.getElementById('startup')?.remove()
 const root = createRoot(document.getElementById('root')!)
 root.render(<App />)
