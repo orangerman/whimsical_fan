@@ -21,6 +21,7 @@ test('Server projects require access, isolate same-name boards and persist edits
   t.after(() => server.close())
   const url = 'http://127.0.0.1:' + server.address().port + '/'
   const headers = { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }
+  const listBoards = async (project: string) => (await fetch(url + project + '/boards', { headers })).json()
   const board = { version: 1, mode: 'diagram', slides: [], scene: { name: 'A', items: [] } }
   const create = { method: 'PUT', headers: { ...headers, 'If-None-Match': '*' }, body: JSON.stringify(board) }
   assert.equal((await fetch(url)).status, 401)
@@ -30,17 +31,23 @@ test('Server projects require access, isolate same-name boards and persist edits
     assert.equal((await fetch(project, { method: 'POST', headers })).status, 201)
     assert.equal((await fetch(project + '/a.board.json', create)).status, 201)
     assert.deepEqual(await (await fetch(project, { headers })).json(), ['a.board.json'])
+    assert.deepEqual(await listBoards(name), [{ name: 'a.board.json', title: 'A' }])
   }
   const file = url + '甲/a.board.json'
   assert.equal((await fetch(file, create)).status, 409)
   board.scene.name = 'B'
   assert.equal((await fetch(file, { method: 'PUT', headers, body: JSON.stringify(board) })).status, 204)
   assert.deepEqual(await (await fetch(file, { headers })).json(), board)
+  assert.deepEqual(await listBoards('甲'), [{ name: 'a.board.json', title: 'B' }])
+  assert.deepEqual(await listBoards('乙'), [{ name: 'a.board.json', title: 'A' }])
   assert.equal((await fetch(file, { method: 'DELETE' })).status, 401)
   const remove = { method: 'DELETE', headers }
   assert.equal((await fetch(url + '甲/other.txt', remove)).status, 400)
   assert.equal((await fetch(file, remove)).status, 204)
   assert.equal((await fetch(file, remove)).status, 404)
   assert.deepEqual(await (await fetch(url + '甲', { headers })).json(), [])
+  assert.deepEqual(await listBoards('甲'), [])
+  await writeFile(join(root, '乙', 'broken.board.json'), '{')
+  assert.deepEqual(await listBoards('乙'), [{ name: 'a.board.json', title: 'A' }, { name: 'broken.board.json' }])
   assert.equal(JSON.parse(await readFile(join(root, '乙', 'a.board.json'), 'utf8')).scene.name, 'A')
 })

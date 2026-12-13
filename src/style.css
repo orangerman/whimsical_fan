@@ -445,6 +445,15 @@ aside {
 }
 .board-file .row {
   flex: 1;
+  height: auto;
+  padding-block: 5px;
+}
+.board-file .row small {
+  display: block;
+  color: var(--sub);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .board-file:hover,
 .board-file.chosen {

@@ -343,6 +343,7 @@ export function Header() {
       ) : (
         <button
           className="board-name"
+          title="双击修改画板标题"
           onClick={() => b.toggle('settings')}
           onDoubleClick={() => {
             b.close()
@@ -472,22 +473,29 @@ export function Sidebar() {
               </div>
             )}
             <div className="board-files">
-              {workspace.names.map((name) => {
-                const label = name.slice(0, -extension.length)
-                const active = !workspace.bugBoard && workspace.active?.handle.name === name
+              {workspace.files.map(({ name, title }) => {
+                const current = workspace.active?.handle.name === name
+                const active = !workspace.bugBoard && current
+                const base = name.slice(0, -extension.length)
+                const heading = (current ? b.scene.name : title) || base
+                const renamed = heading !== base
+                const label = renamed ? heading + '（' + name + '）' : base
                 return (
                   <div key={name} className={'board-file' + (active ? ' chosen' : '')}>
-                    <button className="row" title={name} aria-current={active} onClick={() => {
+                    <button className="row" title={renamed ? label : name} aria-current={active} onClick={() => {
                       if (!active) void workspace.open(name)
                     }}>
                       <Glyph name="board" size={17} />
-                      <span>{label}</span>
+                      <span>
+                        {heading}
+                        {renamed && <small>文件名 {name}</small>}
+                      </span>
                     </button>
-                    <Btn label={'删除画板「' + label + '」'} icon="delete" size={15} onClick={() => workspace.remove(name)} />
+                    <Btn label={'删除画板「' + label + '」'} icon="delete" size={15} onClick={() => workspace.remove(name, label)} />
                   </div>
                 )
               })}
-              {!workspace.names.length && <p>点击上方的 ＋ 新建画板。</p>}
+              {!workspace.files.length && <p>点击上方的 ＋ 新建画板。</p>}
             </div>
             {'remote' in workspace.folder && <BugBoardFiles />}
           </>
