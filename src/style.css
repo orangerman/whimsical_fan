@@ -569,6 +569,7 @@ aside {
   color: #ba3025;
 }
 .workspace button:focus-visible,
+.board-list-toggle:focus-visible,
 .location:focus-visible,
 .save-state:focus-visible {
   outline: 2px solid var(--blue);

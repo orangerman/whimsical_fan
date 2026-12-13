@@ -148,7 +148,7 @@ async function list(folder: Folder, knownFiles: BoardEntry[] = []): Promise<Boar
 }
 
 class FolderViews {
-  collapsedLists = { files: false, bugBoards: false }
+  collapsedLists = { files: false, bugBoards: false, outline: false }
   canvases = new Map<string, View>()
   bugs = new Map<number, { view?: BugBoardView; drafts: BugBoardDrafts }>()
   recentBugBoard?: number
