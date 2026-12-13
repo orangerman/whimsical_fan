@@ -220,6 +220,10 @@ function Detail({ bug, children }: { bug: Bug; children?: React.ReactNode }) {
 }
 
 function RequestFields({ bug }: { bug?: Bug }) {
+  function revealCurl(event: FormEvent<HTMLTextAreaElement>) {
+    event.currentTarget.scrollIntoView({ block: 'nearest' })
+  }
+
   if (!bug || (!bug.endpoint && !bug.response && !bug.statusCode && (bug.method ?? 'GET') === 'GET')) {
     return (
       <details className="report-curl" open={!!bug?.request}>
@@ -230,6 +234,8 @@ function RequestFields({ bug }: { bug?: Bug }) {
           rows={5}
           maxLength={100000}
           defaultValue={bug?.request}
+          onFocus={revealCurl}
+          onInput={revealCurl}
           placeholder="粘贴 cURL，可在下方附上返回内容"
           spellCheck={false}
         />
@@ -348,8 +354,8 @@ function ReportDialog({
       report: { ...data, attachments: files },
     })
   }
-  const report = (
-    <form ref={form} onSubmit={submit} className="report">
+  const reportFields = (
+    <div className="report-fields">
       <label>
         <span>标题 <small>（选填）</small></span>
         <input
@@ -444,6 +450,11 @@ function ReportDialog({
           setError('')
         }}
       />
+    </div>
+  )
+  const report = (
+    <form ref={form} onSubmit={submit} className="report">
+      {reportFields}
       <div className="report-actions">
         {message && <p role="alert">{message}</p>}
         <label>
