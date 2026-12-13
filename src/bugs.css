@@ -1,31 +1,17 @@
 .bug-workspace {
   --header-height: 52px;
-  --header: #1a1b1f;
-  --canvas: #1a1b1f;
-  --panel: #2a2b30;
   --fg: #f0f0f2;
   --sub: #c0bec9;
   --muted: #a5a5ad;
-  --border: #3c3c42;
-  --field: #222328;
-  --raised: #34343c;
-  --line: #333439;
   --accent: #186baa;
   --focus: var(--blue);
   --edge: #ffffff10;
   --green: #65da98;
 }
 .bug-workspace.light {
-  --header: white;
-  --canvas: white;
-  --panel: white;
   --fg: #28282b;
   --sub: #64646a;
   --muted: #737379;
-  --border: #e1e1e5;
-  --field: #f8f8fa;
-  --raised: #f1f1f4;
-  --line: #ebebed;
   --edge: #15152216;
   --green: #158448;
 }
