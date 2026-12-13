@@ -40,6 +40,7 @@ export type Status = (typeof boardStatuses)[number] | 'archived'
 export type Activity = {
   time: number
   message: string
+  status?: Status
   session?: string
   files?: string[]
   tests?: string
@@ -66,6 +67,23 @@ export type Summary = Pick<
   | 'endpoint'
   | 'method'
 > & { message: string; attachmentCount: number; matches?: boolean }
+
+export function statusHistory({ history, status }: Pick<Bug, 'history' | 'status'>) {
+  function statusAt(index: number): Status {
+    const item = history[index]
+    if (item.status) return item.status
+
+    // Legacy reports enter pending. Worker updates stay working until a
+    // follow-up edit (blocked) or a verified fix followed by reopening (done).
+    if (!item.session) return 'pending'
+    const next = history[index + 1]
+    if (!next) return status
+    if (next.session) return 'working'
+    if (next.message.endsWith(' 更新了问题，等待核查')) return 'blocked'
+    return item.tests ? 'done' : 'working'
+  }
+  return history.filter((_, index) => index === 0 || statusAt(index) !== statusAt(index - 1))
+}
 
 export function bugSearchTerm(query: string) {
   const term = query.trim().toLowerCase()

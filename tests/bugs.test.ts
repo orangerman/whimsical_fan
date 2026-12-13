@@ -8,6 +8,7 @@ import { DatabaseSync } from 'node:sqlite'
 import express from 'express'
 import { workspaceRoutes } from '../workspaces.mjs'
 import { dispatchBug } from '../bugs.mjs'
+import { statusHistory, type Activity } from '../src/bugs.ts'
 
 async function fixture(t: import('node:test').TestContext) {
   const dir = await mkdtemp(join(tmpdir(), 'bug-test-'))
@@ -161,6 +162,47 @@ test('Bug queue isolates projects and rejects stale reports, competing claims an
   const reopened = await (await post({ id: bug.id, version: result.version, reopen: true })).json()
   assert.equal(reopened.status, 'pending')
   assert.equal(reopened.history.length, 7)
+})
+
+test('Repair timeline shows only state changes while the board keeps the latest progress', async (t) => {
+  const { post, call, list } = await fixture(t)
+  const report = { title: '订单', reporter: 'QA', priority: 'P2' }
+  const { id, version } = await (await post({ report })).json()
+  const edited = await (await post({ id, version, report: { ...report, title: '下单失败' } })).json()
+  const worker = { id, session: 'dev' }
+  const claim = call('claim_bug', { ...worker, version: edited.version })
+  const progress = call('update_bug', {
+    ...worker, version: claim.version, status: 'working', message: '正在回归', tests: '单测通过',
+  })
+  assert.equal((await list()).bugs[0].message, '正在回归')
+  const done = call('update_bug', {
+    ...worker, version: progress.version, status: 'done', message: '已修复', tests: '回归通过', passed: true,
+  })
+  assert.deepEqual(done.history.map((item: Activity) => item.status), [
+    'pending', 'pending', 'working', 'working', 'done',
+  ])
+  assert.deepEqual(statusHistory(done), [done.history[0], done.history[2], done.history[4]])
+})
+
+test('Legacy repair timelines preserve follow-ups, retries and fixes but skip routine progress', () => {
+  const session = 'dev'
+  const history: Activity[] = [
+    { time: 1, message: 'QA 提交了问题' },
+    { time: 2, message: 'QA 更新了问题，等待核查' },
+    { time: 3, session, message: '已领取，正在核查' },
+    { time: 4, session, message: '复现中' },
+    { time: 5, session, message: '缺少步骤' },
+    { time: 6, message: 'QA 更新了问题，等待核查' },
+    { time: 7, session, message: '已领取，正在核查' },
+    { time: 8, session, message: '复现中' },
+    { time: 9, message: '重新打开，等待核查' },
+    { time: 10, session, message: '已领取，正在核查' },
+    { time: 11, session, message: '已修复', tests: '通过' },
+    { time: 12, message: '重新打开，等待核查' },
+  ]
+  assert.deepEqual(statusHistory({ history: history.slice(0, 4), status: 'working' }).map(a => a.time), [1, 3])
+  assert.deepEqual(statusHistory({ history: history.slice(0, 5), status: 'blocked' }).map(a => a.time), [1, 3, 5])
+  assert.deepEqual(statusHistory({ history, status: 'pending' }).map(a => a.time), [1, 3, 5, 6, 7, 9, 10, 11, 12])
 })
 
 test('Archiving is atomic, board-scoped and reversible without losing repairs or attachments', async (t) => {
