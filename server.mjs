@@ -261,12 +261,17 @@ function dispatch(tool, args) {
 }
 async function serve() {
   const app = express()
-  const http = createServer(app)
+  const lan = process.env.BOARD_LAN_HOST
   const origins = new Set([base, `http://localhost:${port}`])
-  const local = (req) =>
-    origins.has('http://' + req.headers.host) && (!req.headers.origin || origins.has(req.headers.origin))
+  const isLocal = (req) => req.socket.localAddress === host
+  function allowed(req) {
+    const origin = 'http://' + req.headers.host
+    if (isLocal(req)) return origins.has(origin) && (!req.headers.origin || origins.has(req.headers.origin))
+    return origin === `http://${lan}:${port}` && (!req.headers.origin || req.headers.origin === origin)
+  }
   app.use((req, res, next) => {
-    if (!local(req)) return res.sendStatus(403)
+    if (!allowed(req)) return res.sendStatus(403)
+    if (!isLocal(req) && !['GET', 'HEAD'].includes(req.method)) return res.sendStatus(403)
     res.setHeader('X-Frame-Options', 'DENY')
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin')
     next()
@@ -309,11 +314,11 @@ async function serve() {
     }
   })
   const ws = new WebSocketServer({ noServer: true, maxPayload: 32 * 1024 * 1024 })
-  http.on('upgrade', (req, socket, head) => {
+  function upgrade(req, socket, head) {
     if (req.url !== '/board') return socket.destroy()
-    if (!local(req) || !origins.has(req.headers.origin)) return socket.destroy()
+    if (!req.headers.origin || !allowed(req)) return socket.destroy()
     ws.handleUpgrade(req, socket, head, (client) => ws.emit('connection', client))
-  })
+  }
   ws.on('connection', (socket) => {
     const session = { id: randomUUID(), socket, active: Date.now(), name: 'untitled' }
     sessions.set(session.id, session)
@@ -349,7 +354,11 @@ async function serve() {
     const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'spa' })
     app.use(vite.middlewares)
   } else app.use(express.static(fileURLToPath(new URL('./dist', import.meta.url))))
-  http.listen(port, host, () => console.log('Board ' + base + '   MCP ' + base + '/mcp'))
+  for (const address of new Set([host, lan].filter(Boolean))) {
+    const http = createServer(app)
+    http.on('upgrade', upgrade)
+    http.listen(port, address, () => console.log(`Board http://${address}:${port}   MCP ${base}/mcp`))
+  }
 }
 if (process.argv.includes('--stdio')) {
   const mcp = makeServer(async (tool, args) => {

@@ -73,7 +73,11 @@ export type Item = Box &
   }
 export type Scene = { items: Item[]; name: string }
 export type View = Point & { z: number }
-export const uid = () => crypto.randomUUID().slice(0, 12)
+export function uid() {
+  if (crypto.randomUUID) return crypto.randomUUID().slice(0, 12)
+  // LAN HTTP pages can use getRandomValues outside a secure context.
+  return Array.from(crypto.getRandomValues(new Uint8Array(6)), (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
 export const clamp = (n: number, low: number, high: number) => Math.max(low, Math.min(high, n))
 export const grid = (n: number, step = 12) => Math.round(n / step) * step
 export const center = (b: Box): Point => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })

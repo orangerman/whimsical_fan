@@ -110,6 +110,28 @@ const arrows: Record<string, Side> = {
   ArrowLeft: 'left',
   ArrowRight: 'right',
 }
+export async function copyText(text: string, success: string) {
+  try {
+    if (navigator.clipboard) await navigator.clipboard.writeText(text)
+    else {
+      const previous = document.activeElement
+      const input = document.createElement('textarea')
+      input.value = text
+      input.style.position = 'fixed'
+      document.body.append(input)
+      try {
+        input.select()
+        if (!document.execCommand('copy')) throw Error('Copy failed')
+      } finally {
+        input.remove()
+        if (previous instanceof HTMLElement) previous.focus({ preventScroll: true })
+      }
+    }
+    b.toast(success)
+  } catch {
+    b.toast('Clipboard unavailable')
+  }
+}
 const actions: Record<string, () => void> = {
   'Flip horizontally': () => {
     if (b.current) b.patch({ flip: !b.current.flip })
@@ -118,10 +140,7 @@ const actions: Record<string, () => void> = {
   'Copy as Mermaid': () => {
     const ids = b.expanded()
     const items = ids.size ? b.items.filter((i) => ids.has(i.id)) : b.items
-    void navigator.clipboard
-      .writeText(toMermaid(items))
-      .then(() => b.toast('Mermaid copied'))
-      .catch(() => b.toast('Clipboard unavailable'))
+    void copyText(toMermaid(items), 'Mermaid copied')
   },
   Undo: () => b.travel(),
   Redo: () => b.travel(false),
@@ -174,7 +193,7 @@ const actions: Record<string, () => void> = {
   Present: () => b.present(),
   'Copy as image': () => void import('./snapshot.tsx').then((m) => m.copyImage()),
   'Copy link to object': () => {
-    if (b.current) void navigator.clipboard.writeText('#' + b.current.id).then(() => b.toast('Object link copied'))
+    if (b.current) void copyText('#' + b.current.id, 'Object link copied')
   },
   'Edit text': () => {
     if (b.current) b.startEdit(b.current)

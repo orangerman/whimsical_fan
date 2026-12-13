@@ -12,7 +12,7 @@ import {
   tools,
   type Kind,
 } from './catalog.ts'
-import { commands, labelFor, pasteText, pick, run, shortcut } from './commands.ts'
+import { commands, copyText, labelFor, pasteText, pick, run, shortcut } from './commands.ts'
 import { itemBox, sceneBox } from './geometry.ts'
 import { clearGhost, follow, setLink } from './gesture.ts'
 import { Btn, Glyph, IconList } from './icons.tsx'
@@ -839,14 +839,14 @@ export function Presentation() {
   )
 }
 function Agent() {
-  const address = location.origin + '/mcp'
+  const address = 'http://127.0.0.1:' + location.port + '/mcp'
   return (
     <div className="agent">
       <strong>{b.connected ? 'MCP connected' : 'Connecting to local MCP…'}</strong>
       <code>{address}</code>
       <button
         className="primary"
-        onClick={() => void navigator.clipboard.writeText(address).then(() => b.toast('MCP address copied'))}
+        onClick={() => void copyText(address, 'MCP address copied')}
       >
         Copy endpoint
       </button>
