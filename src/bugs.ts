@@ -64,4 +64,18 @@ export type Summary = Pick<
   | 'session'
   | 'endpoint'
   | 'method'
-> & { message: string }
+> & { message: string; matches?: boolean }
+
+export function bugSearchTerm(query: string) {
+  const term = query.trim().toLowerCase()
+  return /^#\d+$/.test(term) ? 'bug-' + term.slice(1) : term.replace(/^#/, '')
+}
+
+type SearchableBug = Pick<Bug, 'id' | 'title' | 'reporter' | 'endpoint'> &
+  Partial<Pick<Bug, 'description' | 'request'>>
+
+export function matchesBug(bug: SearchableBug, term: string) {
+  if (!term) return true
+  const summary = [`BUG-${bug.id}`, bug.title, bug.reporter, bug.endpoint].join(' ')
+  return [summary, bug.description, bug.request].some((field) => field?.toLowerCase().includes(term))
+}

@@ -59,6 +59,44 @@ test('New bugs accept a title, description or attachment alone and reject empty 
   assert.equal(custom.priority, 'P0')
 })
 
+test('Board search matches descriptions and cURL without sending full reports in summaries', async (t) => {
+  const { url, headers, post, list } = await fixture(t)
+  const report = {
+    title: '测试接口查询',
+    reporter: 'LinQA',
+    description: '仅描述中提及紫罗兰',
+    request: 'curl https://example.test/checkOrder',
+    response: 'not searchable',
+  }
+  const bug = await (await post({ report })).json()
+  const legacy = await (await post({ report: { title: '旧版', endpoint: '/v1/oldApi' } })).json()
+  const boards = url + '/boards'
+  const send = (path: string, body: object) =>
+    fetch(path, { method: 'POST', headers, body: JSON.stringify(body) })
+  const other = await (await send(boards, { name: '其他看板' })).json()
+  assert.equal((await send(boards + '/' + other.id, { report })).status, 200)
+  const search = boards + '/1/search'
+  const summaries = (await list()).bugs.filter((item) => item.board === 1)
+  const cases: [string, number[]][] = [
+    [' checkorder ', [bug.id]],
+    ['紫罗兰', [bug.id]],
+    ['接口查询', [bug.id]],
+    ['linqa', [bug.id]],
+    ['BUG-' + bug.id, [bug.id]],
+    ['#' + bug.id, [bug.id]],
+    ['oldApi', [legacy.id]],
+    ['not searchable', []],
+  ]
+  for (const [term, expected] of cases) {
+    const { bugs } = await (await send(search, { term })).json()
+    assert.deepEqual(bugs.filter((item) => item.matches).map((item) => item.id), expected, term)
+    assert.deepEqual(bugs.map(({ matches, ...summary }) => summary), summaries)
+  }
+  assert.equal('request' in summaries[0], false)
+  assert.equal('description' in summaries[0], false)
+  assert.equal((await send(search, { term: 1 })).status, 400)
+})
+
 test('Bug queue isolates projects and rejects stale reports, competing claims and unverified completions', async (t) => {
   const { folder, url, headers, post, list, call } = await fixture(t)
   const report = {
