@@ -583,6 +583,8 @@
   --dot: var(--muted);
 }
 .bug-body {
+  --inbox-width: clamp(284px, 31%, 460px);
+  --detail-width: clamp(390px, 36%, 650px);
   min-height: 0;
   position: relative;
   flex: 1;
@@ -608,6 +610,7 @@
   grid-template-rows: minmax(0, 1fr);
 }
 .bug-columns section {
+  transform-origin: left;
   min-height: 0;
   max-height: 100%;
   display: flex;
@@ -832,7 +835,7 @@
 }
 
 .inbox .bug-area {
-  flex: 0 0 clamp(284px, 31%, 460px);
+  flex: 0 0 var(--inbox-width);
   border-right: 1px solid var(--border);
   scroll-padding-top: 50px;
 }
@@ -897,24 +900,51 @@
   padding: 0 20px 16px;
 }
 .bug-detail {
-  flex: 1;
+  position: absolute;
+  inset: 0 0 0 auto;
+  z-index: 2;
+  width: var(--detail-width);
   padding: 0;
   container-type: inline-size;
   overscroll-behavior: contain;
 }
+.inbox {
+  --detail-width: calc(100% - var(--inbox-width));
+}
+.kanban.picked .bug-area {
+  margin-right: calc(var(--detail-width) + 16px);
+}
 .kanban .bug-detail {
-  flex: 0 0 clamp(390px, 36%, 650px);
   border-left: 1px solid var(--border);
-  margin-left: 16px;
   box-shadow: -7px 0 18px -13px #14151b26;
 }
 .bug-detail.expanded {
-  position: absolute;
-  inset: 0;
-  z-index: 2;
-  margin: 0;
+  width: 100%;
   border: none;
   box-shadow: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bug-detail {
+    --slide: 240ms cubic-bezier(0.22, 0.8, 0.25, 1);
+    transition:
+      width var(--slide),
+      translate var(--slide),
+      opacity 170ms ease-out;
+  }
+  .bug-detail[inert] {
+    translate: 32px;
+    opacity: 0;
+    transition:
+      width var(--slide),
+      translate 180ms ease-in,
+      opacity 160ms ease-in-out;
+  }
+  @starting-style {
+    .bug-detail {
+      translate: 32px;
+      opacity: 0;
+    }
+  }
 }
 .detail-top {
   position: sticky;
@@ -1619,7 +1649,18 @@
     padding-top: 14px;
     grid-template-columns: repeat(4, min(83cqi, 310px));
   }
-  .picked .bug-area,
+  .kanban.picked .bug-area {
+    margin-right: 0;
+  }
+  .picked .bug-area {
+    visibility: hidden;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .picked .bug-area {
+      opacity: 0;
+      transition: opacity 150ms ease-out, visibility 150ms;
+    }
+  }
   .bug-detail .expand-detail,
   .bug-placeholder {
     display: none;
@@ -1634,8 +1675,7 @@
   .bug-detail,
   .kanban .bug-detail,
   .bug-detail.expanded {
-    flex: 1;
-    margin: 0;
+    width: 100%;
     border: none;
     box-shadow: none;
   }
