@@ -81,6 +81,10 @@ main {
   position: relative;
   overflow: hidden;
 }
+.bug-load-error {
+  margin: auto;
+  text-align: center;
+}
 button,
 input,
 textarea,

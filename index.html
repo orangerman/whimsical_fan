@@ -6,9 +6,50 @@
     <meta name="theme-color" content="#1b222c" />
     <link rel="icon" type="image/png" sizes="128x128" href="/favicon.png" />
     <title>未命名 · 画板</title>
+    <style>
+      body { margin: 0; background: #11171e }
+      #startup {
+        height: 100vh;
+        display: grid;
+        place-content: center;
+        gap: 12px;
+        text-align: center;
+        color: #f9fbff;
+        font: 14px system-ui, sans-serif;
+      }
+      #startup a { color: inherit }
+      @media (prefers-color-scheme: light) {
+        body { background: #f3f5f8 }
+        #startup { color: #1b2430 }
+      }
+    </style>
   </head>
-  <body style="margin: 0; background: #11171e">
-    <div id="root"></div>
+  <body>
+    <div id="root">
+      <div id="startup" role="status">
+        <span>正在加载画板…</span>
+        <a href="">重新加载</a>
+      </div>
+    </div>
+    <script>
+      // Module scripts run before DOMContentLoaded, even when Vite moves them to the head.
+      document.addEventListener('DOMContentLoaded', () => {
+        const startup = document.getElementById('startup')
+        if (!startup) {
+          if (history.state?.retriedEntry) {
+            const { retriedEntry, ...state } = history.state
+            history.replaceState(state, '')
+          }
+          return
+        }
+        if (!history.state?.retriedEntry) {
+          history.replaceState({ ...history.state, retriedEntry: true }, '')
+          location.reload()
+          return
+        }
+        startup.querySelector('span').textContent = '画板加载失败，请检查网络后重试。'
+      })
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

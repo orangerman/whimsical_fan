@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/barlow/latin-500.css'
 import '@fontsource/barlow/latin-600.css'
@@ -21,6 +21,25 @@ import { itemBox } from './geometry.ts'
 import { bounds, intersects } from './types.ts'
 
 const BugBoard = lazy(() => import('./BugBoard.tsx'))
+
+class BugBoardBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false }
+
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children
+    return (
+      <div className="bug-load-error" role="alert">
+        <p>Bug 看板加载失败</p>
+        <button className="primary" onClick={() => location.reload()}>重新加载</button>
+        <button onClick={() => workspace.showBugs()}>返回画板</button>
+      </div>
+    )
+  }
+}
 
 function Stage() {
   const ref = useRef<HTMLDivElement>(null)
@@ -317,9 +336,11 @@ function App() {
         }} />}
         <main>
           {bugs ? (
-            <Suspense fallback={<p>加载看板…</p>}>
-              <BugBoard key={workspace.folder!.name + '/' + bugs.id} project={workspace.folder!.name} board={bugs} />
-            </Suspense>
+            <BugBoardBoundary key={workspace.folder!.name + '/' + bugs.id}>
+              <Suspense fallback={<p>加载看板…</p>}>
+                <BugBoard project={workspace.folder!.name} board={bugs} />
+              </Suspense>
+            </BugBoardBoundary>
           ) : (
             <>
               <Stage />
@@ -354,6 +375,7 @@ lightPreference.addEventListener('change', (e) => {
   b.light = e.matches
   b.render()
 })
+document.getElementById('startup')?.remove()
 const root = createRoot(document.getElementById('root')!)
 root.render(<App />)
 workspace.watch()
