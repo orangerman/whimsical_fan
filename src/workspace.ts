@@ -248,6 +248,8 @@ class Workspace {
 
   showBugs(target?: BugBoardInfo) {
     b.close()
+    // Close the overlay before returning to the canvas on narrow screens.
+    if (this.bugBoard && !target && matchMedia('(max-width: 620px)').matches) b.side = false
     this.bugBoard = target
     const url = new URL(location.href)
     if (target) {
