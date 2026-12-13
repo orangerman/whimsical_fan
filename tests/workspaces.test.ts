@@ -1,13 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import express from 'express'
+import { board } from '../src/board.ts'
+import { boardLabel, workspace } from '../src/workspace.ts'
 import { workspaceRoutes } from '../workspaces.mjs'
 
-test('Server projects require access, isolate same-name boards and persist edits', async t => {
+async function fixture(t: import('node:test').TestContext) {
   const dir = await mkdtemp(join(tmpdir(), 'board-test-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const key = randomUUID()
@@ -15,12 +17,18 @@ test('Server projects require access, isolate same-name boards and persist edits
   const keyFile = join(dir, 'key')
   await writeFile(keyFile, key)
   const app = express()
-  app.use(await workspaceRoutes(root, keyFile))
+  app.use('/api/workspaces', await workspaceRoutes(root, keyFile))
   const server = app.listen(0, '127.0.0.1')
   await new Promise(resolve => server.once('listening', resolve))
   t.after(() => server.close())
-  const url = 'http://127.0.0.1:' + server.address().port + '/'
+  const origin = 'http://127.0.0.1:' + server.address().port
+  const url = origin + '/api/workspaces/'
   const headers = { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }
+  return { root, key, origin, url, headers }
+}
+
+test('Server projects require access, isolate same-name boards and persist edits', async t => {
+  const { root, url, headers } = await fixture(t)
   const listBoards = async (project: string) => (await fetch(url + project + '/boards', { headers })).json()
   const board = { version: 1, mode: 'diagram', slides: [], scene: { name: 'A', items: [] } }
   const create = { method: 'PUT', headers: { ...headers, 'If-None-Match': '*' }, body: JSON.stringify(board) }
@@ -40,6 +48,10 @@ test('Server projects require access, isolate same-name boards and persist edits
   assert.deepEqual(await (await fetch(file, { headers })).json(), board)
   assert.deepEqual(await listBoards('甲'), [{ name: 'a.board.json', title: 'B' }])
   assert.deepEqual(await listBoards('乙'), [{ name: 'a.board.json', title: 'A' }])
+  const sync = (title: string) => fetch(file, { method: 'PATCH', headers, body: JSON.stringify({ title }) })
+  assert.equal((await sync('../B')).status, 400)
+  assert.equal((await sync('A')).status, 412)
+  assert.equal((await fetch(file, { method: 'PATCH' })).status, 401)
   assert.equal((await fetch(file, { method: 'DELETE' })).status, 401)
   const remove = { method: 'DELETE', headers }
   assert.equal((await fetch(url + '甲/other.txt', remove)).status, 400)
@@ -50,4 +62,85 @@ test('Server projects require access, isolate same-name boards and persist edits
   await writeFile(join(root, '乙', 'broken.board.json'), '{')
   assert.deepEqual(await listBoards('乙'), [{ name: 'a.board.json', title: 'A' }, { name: 'broken.board.json' }])
   assert.equal(JSON.parse(await readFile(join(root, '乙', 'a.board.json'), 'utf8')).scene.name, 'A')
+})
+
+test('Concurrent filename syncs keep both boards when the titles match', async t => {
+  const { root, url, headers } = await fixture(t)
+  const folder = join(root, '甲')
+  await mkdir(folder)
+  const docs = ['A', 'B'].map(id => JSON.stringify({
+    version: 1, mode: 'diagram', slides: [id], scene: { name: '共享', items: [] },
+  }))
+  const files = ['A.board.json', 'B.board.json']
+  for (const [index, file] of files.entries()) await writeFile(join(folder, file), docs[index])
+  const sync = { method: 'PATCH', headers, body: JSON.stringify({ title: '共享' }) }
+  const results = await Promise.all(files.map(file => fetch(url + '甲/' + file, sync)))
+  const statuses = results.map(result => result.status)
+  assert.deepEqual([...statuses].sort(), [204, 409])
+  assert.equal(await readFile(join(folder, '共享.board.json'), 'utf8'), docs[statuses.indexOf(204)])
+  const other = statuses.indexOf(409)
+  assert.equal(await readFile(join(folder, files[other]), 'utf8'), docs[other])
+})
+
+test('Renaming a saved board updates its file, sidebar and recent board without overwriting another board', async t => {
+  const { root, key, origin } = await fixture(t)
+  const request = globalThis.fetch
+  t.mock.method(globalThis, 'fetch', (path: string, init: RequestInit) => request(origin + path, init))
+  const storage = new Map<string, string>()
+  const browser = {
+    location: new URL(origin),
+    localStorage: { setItem: storage.set.bind(storage), getItem: storage.get.bind(storage) },
+  }
+  for (const [name, value] of Object.entries(browser)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { value, configurable: true })
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, name, previous)
+      else Reflect.deleteProperty(globalThis, name)
+    })
+  }
+  const toast = t.mock.method(board, 'toast', () => {})
+  const folder = join(root, '甲')
+  await mkdir(folder)
+  const doc = { version: 1, mode: 'diagram', slides: [], scene: { name: '未命名', items: [] } }
+  const legacy = JSON.stringify({ ...doc, scene: { name: '旧标题', items: [] } })
+  await writeFile(join(folder, '未命名.board.json'), JSON.stringify(doc))
+  await writeFile(join(folder, '旧文件.board.json'), legacy)
+  await workspace.connect(key)
+  await workspace.open('未命名.board.json')
+  board.commit(board.items, '重命名画板', board.selection, '测试画板')
+  await workspace.save()
+  const name = '测试画板.board.json'
+  assert.equal(workspace.active?.handle.name, name)
+  assert.equal(storage.get('board.lastFile.甲'), name)
+  assert.equal(boardLabel(name, board.scene.name).renamed, false)
+  assert.ok(workspace.files.some(file => file.name === name && file.title === '测试画板'))
+  await assert.rejects(readFile(join(folder, '未命名.board.json')), { code: 'ENOENT' })
+  board.travel()
+  await workspace.save()
+  assert.equal(workspace.active?.handle.name, '未命名.board.json')
+  board.travel(false)
+  await workspace.save()
+  await workspace.refresh()
+  assert.equal(workspace.active?.handle.name, name)
+
+  board.commit(board.items, '重命名画板', board.selection, '旧文件')
+  await workspace.save()
+  assert.match(toast.mock.calls.at(-1)!.arguments[0], /名称已存在/)
+  assert.equal(await readFile(join(folder, '旧文件.board.json'), 'utf8'), legacy)
+  assert.equal(workspace.active?.handle.name, name)
+  board.commit(board.items, '重命名画板', board.selection, 'A/B')
+  await workspace.save()
+  assert.match(toast.mock.calls.at(-1)!.arguments[0], /文件名不能包含/)
+  assert.equal(JSON.parse(await readFile(join(folder, name), 'utf8')).scene.name, 'A/B')
+
+  await workspace.open('旧文件.board.json')
+  board.add(board.make('note', { x: 0, y: 0 }), false)
+  await workspace.save()
+  assert.equal(workspace.active?.handle.name, '旧文件.board.json')
+  await workspace.syncFilename()
+  assert.equal(workspace.active?.handle.name, '旧标题.board.json')
+  await workspace.open(name)
+  await workspace.open('旧标题.board.json')
+  assert.equal(board.items.length, 1)
 })

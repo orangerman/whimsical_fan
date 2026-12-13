@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { board as b } from './board.ts'
-import { workspace, boardLabel, type BugBoardInfo } from './workspace.ts'
+import { workspace, boardLabel, extension, type BugBoardInfo } from './workspace.ts'
 import { ProjectPicker } from './ProjectPicker.tsx'
 import { Columns3 } from 'lucide-react'
 import {
@@ -292,7 +292,10 @@ function RenameInput({ name, label, maxLength, onFinish }: {
       onKeyDown={event => {
         if (event.nativeEvent.isComposing || event.keyCode === 229) return
         if (event.key === 'Escape') event.currentTarget.value = ''
-        if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+        if (event.key === 'Enter' || event.key === 'Escape') {
+          event.preventDefault()
+          event.currentTarget.blur()
+        }
       }}
     />
   )
@@ -343,7 +346,7 @@ export function Header() {
       ) : (
         <button
           className="board-name"
-          title="双击修改画板标题"
+          title={workspace.active && 'folder' in workspace.active.handle ? '双击修改画板标题和文件名' : '双击修改画板标题'}
           onClick={() => b.toggle('settings')}
           onDoubleClick={() => {
             b.close()
@@ -454,11 +457,12 @@ function BugBoardFiles() {
 }
 
 export function Sidebar() {
+  const folder = workspace.folder
   return (
     <aside>
       <fieldset className="workspace" disabled={workspace.pending}>
         <ProjectPicker />
-        {workspace.folder && (
+        {folder && (
           <>
             <strong>
               画板
@@ -489,13 +493,18 @@ export function Sidebar() {
                         {renamed && <small>文件名 {name}</small>}
                       </span>
                     </button>
+                    {active && renamed && 'remote' in folder && !workspace.dirty && (
+                      <Btn label={'将文件名同步为「' + heading + extension + '」'} onClick={() => workspace.syncFilename()}>
+                        <small>同步</small>
+                      </Btn>
+                    )}
                     <Btn label={'删除画板「' + label + '」'} icon="delete" size={15} onClick={() => workspace.remove(name, label)} />
                   </div>
                 )
               })}
               {!workspace.files.length && <p>点击上方的 ＋ 新建画板。</p>}
             </div>
-            {'remote' in workspace.folder && <BugBoardFiles />}
+            {'remote' in folder && <BugBoardFiles />}
           </>
         )}
       </fieldset>
