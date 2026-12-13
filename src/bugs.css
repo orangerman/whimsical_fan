@@ -128,11 +128,16 @@
   font-size: 13.5px;
 }
 .bug-project {
+  flex: none;
   gap: 9px;
   margin-left: 6px;
-  max-width: 50%;
-  overflow: hidden;
+  max-width: 42%;
   white-space: nowrap;
+}
+.bug-brand {
+  display: flex;
+  align-items: center;
+  gap: inherit;
 }
 .bug-project img {
   width: 22px;
@@ -143,12 +148,30 @@
   font-style: normal;
   padding-inline: 3px;
 }
-.bug-head > strong {
-  font-weight: 550;
+.bug-head .bug-name {
+  min-width: 0;
+  flex-shrink: 1;
+}
+.bug-name > button {
+  max-width: 100%;
+  padding-inline: 2px;
   color: var(--fg);
+}
+.bug-name > button strong {
+  pointer-events: auto;
+  font-weight: 550;
+}
+.bug-project-name,
+.bug-name > button strong {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.bug-name .bug-menu {
+  left: 0;
+  right: auto;
+  overflow-wrap: anywhere;
 }
 .worker i {
   width: 7px;
@@ -1708,7 +1731,8 @@
     padding: 0 9px;
     margin-left: 2px;
   }
-  .bug-menu {
+  .bug-actions .bug-menu,
+  .worker .bug-menu {
     position: fixed;
     top: calc(var(--header-height) + 64px);
     right: 16px;
@@ -1798,11 +1822,41 @@
   .bug-head button {
     font-size: 12px;
   }
-  .bug-project,
+  .bug-brand,
   .worker > button svg {
     display: none;
   }
+  .bug-project {
+    gap: 5px;
+    margin-left: 0;
+    max-width: 33%;
+    font-size: 12px;
+  }
+  .bug-name .bug-menu {
+    position: fixed;
+    top: var(--header-height);
+    left: 12px;
+  }
   .worker .bug-menu {
     right: 12px;
+  }
+}
+@media (max-width: 480px) {
+  .bug-head {
+    padding-inline: 4px;
+    gap: 2px;
+  }
+  .bug-project svg {
+    display: none;
+  }
+  .bug-project {
+    max-width: 20%;
+    gap: 2px;
+  }
+  .bug-name > button {
+    gap: 2px;
+  }
+  .bug-name > button svg {
+    width: 14px;
   }
 }

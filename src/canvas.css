@@ -735,11 +735,21 @@
   }
   .location,
   .slash,
-  header > em {
+  header em,
+  .header-secondary {
     display: none;
   }
-  .board-name {
-    max-width: 30vw;
+  .header-more {
+    display: inline-flex;
+  }
+  .header-more[aria-expanded='true'] {
+    background: var(--raised);
+    color: var(--fg);
+  }
+  .app .board-name,
+  header .rename {
+    max-width: none;
+    color: var(--fg);
   }
   aside {
     position: absolute;
@@ -749,14 +759,28 @@
     width: 245px;
   }
   .panel-settings {
-    left: 56px;
-  }
-  .float-line {
-    gap: 1px;
+    left: 8px;
   }
   .toolbar.draw {
     max-height: calc(100% - 54px);
     overflow: auto;
+  }
+}
+@media (max-width: 480px) {
+  .board-icon,
+  .open-bugs span {
+    display: none;
+  }
+  header .board-name {
+    margin-left: 4px;
+    left: 0;
+  }
+  .open-bugs svg {
+    display: block;
+  }
+  .countdown,
+  .save-state {
+    padding-inline: 4px;
   }
 }
 @media (max-height: 620px) and (width > 620px) {

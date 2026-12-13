@@ -440,6 +440,12 @@ export function FloatBar() {
   const multiple = b.selection.length > 1
   const labelMode = !!b.edit && i.type === 'connector'
   const table = !multiple && i.type === 'table' && !textMode
+  const formatting = labelMode || textMode
+  // Use the available canvas width here, since an open sidebar can narrow it on tablets.
+  const fullWidth = textMode || multiple ? 640 : i.type === 'note' ? 250 : 540
+  const width = Math.min(b.width - 24, fullWidth)
+  const compact = width < fullWidth
+  const showMore = !i.locked && (!formatting || compact)
   const style: Style = b.cell ? { ...i, ...i.formats?.[b.cell.join(',')] } : i
   const patch = (value: Partial<Style>) => {
     const range = b.range
@@ -457,9 +463,28 @@ export function FloatBar() {
   const small = (name: string, icon: string, fn: () => void, active = false) => (
     <Btn key={name} label={title(name)} icon={icon} active={active} onClick={fn} />
   )
+  const overflow: ReactNode[] = []
+  function secondary(name: string, icon: string, fn: () => void, active = false) {
+    if (!compact) return small(name, icon, fn, active)
+    if (sub !== 'more') return null
+    overflow.push(
+      <Row
+        key={name}
+        name={name}
+        icon={icon}
+        active={active}
+        onClick={() => {
+          set('')
+          fn()
+        }}
+      />,
+    )
+    return null
+  }
   const size = (diff: number) => patch({ fontSize: clamp(style.fontSize + diff, 6, 256) })
-  const fmt = (field: 'bold' | 'italic' | 'strike' | 'underline') =>
-    small(
+  const fmt = (field: 'bold' | 'italic' | 'strike' | 'underline') => {
+    const button = field === 'bold' || field === 'italic' ? small : secondary
+    return button(
       title(field),
       field,
       () => {
@@ -469,6 +494,7 @@ export function FloatBar() {
       },
       style[field],
     )
+  }
   const chooseColor = (kind: 'fill' | 'stroke' | 'color', label: string) => (
     <Btn label={label} active={sub === kind} onClick={() => toggle(kind)}>
       <i
@@ -477,7 +503,7 @@ export function FloatBar() {
       />
     </Btn>
   )
-  const arrange = (action: string, icon = action) => small(title(action), icon, () => b.arrange(action))
+  const arrange = (action: string, icon = action) => secondary(title(action), icon, () => b.arrange(action))
   const fontSize = (
     <div className="strip">
       {small('减小字号', 'minus', () => size(-2))}
@@ -487,25 +513,13 @@ export function FloatBar() {
       {small('增大字号', 'plus', () => size(2))}
     </div>
   )
-  const width = Math.min(
-    b.width - 24,
-    textMode
-      ? 692
-      : multiple
-        ? 650
-        : i.type === 'connector'
-          ? 592
-          : i.type === 'mind' || i.type === 'annotation'
-            ? 570
-            : 492,
-  )
   const cx = clamp(p.x + (box.w * b.view.z) / 2, width / 2 + 10, b.width - width / 2 - 10)
   const colorKey = sub as 'fill' | 'stroke' | 'color'
   const above = top > b.height * 0.52
   const colorPicker = ['fill', 'stroke', 'color'].includes(sub)
   return (
     <div
-      className="float"
+      className={'float' + (compact ? ' compact' : '')}
       style={{ top, left: cx, maxWidth: b.width - 16 }}
       onPointerDown={(e) => e.stopPropagation()}
     >
@@ -524,13 +538,13 @@ export function FloatBar() {
               {fmt('underline')}
             </div>
             <em />
-            {small('Bulleted list', 'list', () => document.execCommand('insertUnorderedList'))}
-            {small('Add link', 'link', () => b.toggle('url'))}
+            {secondary('Bulleted list', 'list', () => document.execCommand('insertUnorderedList'))}
+            {secondary('Add link', 'link', () => b.toggle('url'))}
             {chooseColor('color', '文字颜色')}
             <em />
             <div className="strip">
-              {small('无背景', 'dashed', () => patch({ fill: 'transparent' }), i.fill === 'transparent')}
-              {small('纯色背景', 'square', () => patch({ fill: '#2c3743' }), i.fill !== 'transparent')}
+              {secondary('无背景', 'dashed', () => patch({ fill: 'transparent' }), i.fill === 'transparent')}
+              {secondary('纯色背景', 'square', () => patch({ fill: '#2c3743' }), i.fill !== 'transparent')}
             </div>
           </>
         ) : table && i.erDomain ? (
@@ -554,7 +568,7 @@ export function FloatBar() {
             <em />
             <div className="strip">
               {(['header', 'column', 'stripes', 'plain', 'solid'] as const).map((v, k) =>
-                small(
+                secondary(
                   ['首行突出显示', '首列突出显示', '隔行底色', '简洁表格', '纯色表格'][k],
                   ['sequence', 'columns', 'table', 'square', 'fill'][k],
                   () => b.patch({ tableStyle: v }),
@@ -580,19 +594,19 @@ export function FloatBar() {
               {fmt('strike')}
             </div>
             <em />
-            {small('Bulleted list', 'list', () => document.execCommand('insertUnorderedList'))}
-            {small('有序列表', 'ordered', () => document.execCommand('insertOrderedList'))}
+            {secondary('Bulleted list', 'list', () => document.execCommand('insertUnorderedList'))}
+            {secondary('有序列表', 'ordered', () => document.execCommand('insertOrderedList'))}
             {chooseColor('color', '文字颜色')}
             <em />
             <div className="strip">
               {(['left', 'center', 'right'] as const).map((v) =>
-                small(title(v), 'align' + v[0].toUpperCase() + v.slice(1), () => patch({ align: v }), style.align === v),
+                secondary(title(v), 'align' + v[0].toUpperCase() + v.slice(1), () => patch({ align: v }), style.align === v),
               )}
             </div>
             <em />
             <div className="strip">
               {(['top', 'center', 'bottom'] as const).map((v) =>
-                small(
+                secondary(
                   title(v === 'center' ? 'middle' : v),
                   v === 'center' ? 'middle' : v,
                   () => patch({ vertical: v }),
@@ -615,7 +629,7 @@ export function FloatBar() {
             <em />
             {arrange('distributeX')}
             {arrange('distributeY')}
-            {arrange('auto')}
+            {small('auto', 'auto', () => b.arrange('auto'))}
             {chooseColor('fill', '填充色')}
             {small('筛选选中对象', 'settings', () => toggle('filter'))}
           </>
@@ -631,12 +645,12 @@ export function FloatBar() {
               <>
                 {chooseColor('stroke', '连接线颜色')}
                 {(['straight', 'elbow', 'curve'] as const).map((route) =>
-                  small(title(route), route, () => b.patch({ route, bend: undefined }), i.route === route),
+                  secondary(title(route), route, () => b.patch({ route, bend: undefined }), i.route === route),
                 )}
                 {small('起点', 'left', () => toggle('start'))}
                 {small('终点', 'right', () => toggle('end'))}
-                {small('反转方向', 'reverse', () => b.patch({ a: i.b, b: i.a }))}
-                {small('跨线样式', 'raise', () => toggle('hop'), !!i.hop && i.hop !== 'none')}
+                {secondary('反转方向', 'reverse', () => b.patch({ a: i.b, b: i.a }))}
+                {secondary('跨线样式', 'raise', () => toggle('hop'), !!i.hop && i.hop !== 'none')}
                 {small('线条样式', 'settings', () => toggle('line'))}
                 {chooseColor('fill', '标签背景')}
               </>
@@ -684,41 +698,41 @@ export function FloatBar() {
                 {i.type !== 'note' && (
                   <>
                     <div className="strip">
-                      {small('纯色填充', 'square', () => patch({ fill: i.stroke, weight: 0 }))}
-                      {small(
+                      {secondary('纯色填充', 'square', () => patch({ fill: i.stroke, weight: 0 }))}
+                      {secondary(
                         '轮廓',
                         'rectangle',
                         () => patch({ weight: 2, dash: 'solid', fill: '#0d1114' }),
                         i.weight > 0 && i.dash === 'solid',
                       )}
-                      {small('虚线', 'dashed', () => patch({ dash: 'dashed', weight: 2 }), i.dash === 'dashed')}
+                      {secondary('虚线', 'dashed', () => patch({ dash: 'dashed', weight: 2 }), i.dash === 'dashed')}
                     </div>
                     {chooseColor('stroke', '边框颜色')}
                     {small('线条样式', 'settings', () => toggle('line'))}
                   </>
                 )}
                 <em />
-                {small('图标', 'icon', () => toggle('icons'))}
+                {secondary('图标', 'icon', () => toggle('icons'))}
                 {(isShape(i.type) || i.type === 'image' || i.type === 'icon') &&
-                  small('旋转', 'rotate', () => b.rotate(i))}
-                {i.type === 'mind' && i.parent && small('翻转分支', 'flip', () => b.patch({ flip: !i.flip }))}
+                  secondary('旋转', 'rotate', () => b.rotate(i))}
+                {i.type === 'mind' && i.parent && secondary('翻转分支', 'flip', () => b.patch({ flip: !i.flip }))}
               </>
             )}
           </>
         )}
-        {!labelMode && !textMode && !i.locked && (
+        {!formatting && !i.locked && (
           <>
             <em />
             {small(i.symbol && !i.instance ? 'Create instance' : 'Duplicate', 'copy', () => b.duplicate())}
             {table
               ? !i.erDomain && small('文本格式', 'text', () => text(true))
-              : small('Add link', 'link', () => b.toggle('url'))}
+              : !compact && small('Add link', 'link', () => b.toggle('url'))}
             <em />
-            {small('更多选项', 'options', () => toggle('more'))}
           </>
         )}
+        {showMore && small('更多选项', 'options', () => toggle('more'), sub === 'more')}
       </div>
-      {sub && (
+      {sub && (sub !== 'more' || showMore) && (
         <div
           className={'float-pop popup surface ' + (above ? 'above ' : '') + (sub === 'shape' ? 'shape-grid' : '')}
           style={{ maxHeight: above ? top - 8 : b.height - top - 56 }}
@@ -839,8 +853,14 @@ export function FloatBar() {
               </div>
             ))}
           {sub === 'table' && <TableMenu i={i} />}
+          {sub === 'more' && overflow.length > 0 && (
+            <div onMouseDown={event => event.preventDefault()}>
+              {overflow}
+              {!formatting && <hr />}
+            </div>
+          )}
           {sub === 'more' && table && <Row name="行和列" icon="table" onClick={() => set('table')} />}
-          {sub === 'more' && (
+          {sub === 'more' && !formatting && (
             <ActionList
               close={() => {
                 commitEditor()

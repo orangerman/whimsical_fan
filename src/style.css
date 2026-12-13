@@ -266,7 +266,9 @@ header > em {
 }
 .location {
   font-weight: 600;
+  flex-shrink: 1;
   max-width: 22vw;
+  min-width: 76px;
   justify-content: flex-start;
   font-size: 13.5px;
   padding-bottom: 1px;
@@ -305,16 +307,31 @@ header > em {
 .board-name {
   color: var(--muted);
   font-weight: 600;
+  flex-shrink: 1;
   max-width: 42vw;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   display: block;
   padding: 0 2px;
-  min-width: 12px;
+  min-width: 0;
 }
-.board-name + button {
+.board-name + button,
+header .rename + button {
   padding: 0 2px;
+}
+.board-path {
+  display: grid;
+  gap: 4px;
+  padding: 6px 9px 10px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.board-path span {
+  color: var(--sub);
+  font-size: 13px;
 }
 .rename {
   background: var(--field);
@@ -343,6 +360,16 @@ header > em {
 .right-head button {
   min-width: 34px;
   height: 34px;
+}
+.right-head {
+  flex: none;
+}
+.header-more,
+.open-bugs svg {
+  display: none;
+}
+.countdown {
+  font-variant-numeric: tabular-nums;
 }
 .right-head em {
   margin: 0 4px 0 8px;
@@ -1181,6 +1208,7 @@ aside strong,
   padding: 6px;
 }
 .float {
+  width: max-content;
   transform: translateX(-50%);
 }
 .float-line {
@@ -1213,6 +1241,18 @@ aside strong,
 }
 .float-line.label-tools {
   gap: 8px;
+}
+.float.compact .float-line {
+  gap: 3px;
+  padding: 6px;
+}
+.float.compact .float-line > button {
+  flex-shrink: 1;
+  min-width: 24px;
+}
+.float.compact .float-line em,
+.float.compact .strip:empty {
+  display: none;
 }
 .float-line .strip {
   background: var(--raised);
