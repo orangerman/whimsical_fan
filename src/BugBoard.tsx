@@ -309,9 +309,9 @@ function Editor({
     event.preventDefault()
     if (queue.current.length) return
     const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>
-    if (!bug && !data.description.trim()) return setError('请填写问题描述')
     if (!data.title.trim()) {
       if (bug) return setError('请填写标题')
+      if (!data.description.trim() && !files.length) return setError('请填写标题、问题描述或添加附件')
       delete data.title
     }
     const reporter = data.reporter.trim()
@@ -333,16 +333,15 @@ function Editor({
           name="title"
           maxLength={160}
           defaultValue={bug?.title}
-          placeholder={bug ? undefined : '留空时根据问题描述自动生成'}
+          placeholder={bug ? undefined : '留空时根据问题描述或附件名生成'}
         />
       </label>
       <div className="report-description">
         <label>
-          <span>问题描述 {!bug && <em>*</em>}</span>
+          <span>问题描述 <small>（选填）</small></span>
           <textarea
             ref={description}
             name="description"
-            required={!bug}
             placeholder="请描述复现步骤、实际结果和预期结果"
             maxLength={16000}
             rows={expanded ? 5 : 1}
@@ -455,7 +454,7 @@ function ReportDialog({ close, children }: { close: () => void; children: React.
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     ref.current!.showModal()
-    ref.current!.querySelector<HTMLElement>('[required]')?.focus()
+    ref.current!.querySelector<HTMLElement>('input[required], textarea[name=description]')?.focus()
     function warn(e: BeforeUnloadEvent) {
       e.preventDefault()
     }

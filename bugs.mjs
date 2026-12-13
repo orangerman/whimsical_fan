@@ -288,7 +288,8 @@ export function bugRoutes(router) {
       priority: report.shape.priority.default('P2'),
     })
     .transform((data) => {
-      const summary = data.description.trim().replace(/\s+/g, ' ')
+      const source = data.description.trim() || data.attachments[0]?.name.trim() || ''
+      const summary = source.replace(/\s+/g, ' ')
       const title = data.title ?? summary.slice(0, 160).replace(/[\uD800-\uDBFF]$/, '')
       return { ...data, title }
     })

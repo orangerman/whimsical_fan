@@ -31,11 +31,20 @@ async function fixture(t: import('node:test').TestContext) {
   return { folder, url, headers, post, list, call }
 }
 
-test('A description alone creates a searchable bug with optional reporter and priority', async (t) => {
+test('New bugs accept a title, description or attachment alone and reject empty submissions', async (t) => {
   const { url, headers } = await fixture(t)
   const create = (report: object) =>
     fetch(url + '/boards/1', { method: 'POST', headers, body: JSON.stringify({ report }) })
   assert.equal((await create({ description: '   ' })).status, 400)
+  const titleOnly = await (await create({ title: '页面异常' })).json()
+  assert.equal(titleOnly.title, '页面异常')
+  assert.equal(titleOnly.description, '')
+  const attachments = [{ name: '截图.png', data: 'data:image/png;base64,YQ==' }]
+  const imageOnly = await (await create({ attachments })).json()
+  assert.equal(imageOnly.title, '截图.png')
+  assert.equal(imageOnly.description, '')
+  const detail = await (await fetch(url + '/boards/1/' + imageOnly.id, { headers })).json()
+  assert.deepEqual(detail.attachments, attachments)
   const description = '打开订单\n  页面空白'
   const bug = await (await create({ description })).json()
   assert.equal(bug.title, '打开订单 页面空白')
