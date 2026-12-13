@@ -1,52 +1,13 @@
 import { useLayoutEffect, useRef } from 'react'
-import DOMPurify from 'dompurify'
 import { board, hasTitle, type Edit } from './board.ts'
 import { cellBox, curvePoints, route, onPath } from './geometry.ts'
-import { clamp, type Item, type Style } from './types.ts'
+import { clamp, type Item } from './types.ts'
 import { appearance } from './model.ts'
 import { isFrame } from './catalog.ts'
+import { clean, font } from './richText.ts'
 
-export const clean = (html: string) =>
-  DOMPurify.sanitize(html, {
-    ALLOWED_TAGS: [
-      'b',
-      'i',
-      'u',
-      's',
-      'strike',
-      'strong',
-      'em',
-      'div',
-      'p',
-      'ul',
-      'ol',
-      'li',
-      'br',
-      'code',
-      'a',
-      'font',
-      'sub',
-      'sup',
-      'pre',
-      'h1',
-      'h2',
-      'h3',
-      'h4',
-      'h5',
-      'h6',
-      'blockquote',
-    ],
-    ALLOWED_ATTR: ['href', 'color'],
-  })
-export const font = (i: Style) => ({
-  color: i.color,
-  fontSize: i.fontSize,
-  fontWeight: i.bold ? 700 : 500,
-  fontStyle: i.italic ? 'italic' : 'normal',
-  textAlign: i.align,
-  textDecoration: [i.strike ? 'line-through' : '', i.underline ? 'underline' : ''].join(' '),
-  lineHeight: 1.32,
-})
+const textPadding = 4
+
 export function plainText(i: Item, e: Edit) {
   if (e.cell) return i.cells?.[e.cell[0]]?.[e.cell[1]] || ''
   if (e.label !== undefined) return i.labels?.[e.label]?.text || ''
@@ -71,7 +32,7 @@ export function finishEdit(el: HTMLDivElement, edit: Edit, cancel = false) {
   if (board.edit !== edit || !i) return
   board.edit = undefined
   const text = el.innerText.replaceAll('\u00a0', ' ').trimEnd()
-  if (cancel) {
+  if (cancel || (i.type === 'text' && i.html && !edit.dirty)) {
     board.render()
     return
   }
@@ -101,7 +62,9 @@ export function finishEdit(el: HTMLDivElement, edit: Edit, cancel = false) {
       ? clean(el.innerHTML)
       : undefined
     const patch: Partial<Item> = { text, html }
-    if ((i.type === 'mind' && !i.src) || i.type === 'text') {
+    if (i.type === 'text' && i.html && html) {
+      patch.h = Math.max(32, el.scrollHeight + 2 * textPadding)
+    } else if ((i.type === 'mind' && !i.src) || i.type === 'text') {
       const width =
         Math.max(
           ...text.split('\n').map((t) => [...t].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 1 : 0.54), 0)),
@@ -173,7 +136,7 @@ export function Editor({ edit, item: i }: { edit: Edit; item: Item }) {
         minHeight: b.h,
         ...font(format),
         alignItems: { center: 'center', top: 'flex-start', bottom: 'flex-end' }[format.vertical],
-        padding: i.type === 'text' ? 4 : i.type === 'note' ? 16 : 8,
+        padding: i.type === 'text' ? textPadding : i.type === 'note' ? 16 : 8,
         ...(hasTitle(i) ? { padding: 0, fontSize: 16, textAlign: 'left' } : {}),
         ...(i.type === 'connector'
           ? { background: 'var(--canvas)', padding: 1, border: '1px solid var(--blue)' }
@@ -183,7 +146,7 @@ export function Editor({ edit, item: i }: { edit: Edit; item: Item }) {
     >
       <div
         ref={ref}
-        className="edit-field"
+        className={i.type === 'text' ? 'edit-field text' : 'edit-field'}
         contentEditable
         suppressContentEditableWarning
         role="textbox"

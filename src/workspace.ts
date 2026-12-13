@@ -3,6 +3,7 @@ import type { Status, boardStatuses } from './bugs.ts'
 import { modes, type Mode } from './catalog.ts'
 import { validate } from './model.ts'
 import { remote } from './remote.ts'
+import { fitTextHeights } from './richText.ts'
 import type { Scene, View } from './types.ts'
 
 export const extension = '.board.json'
@@ -564,14 +565,15 @@ class Workspace {
     const contents = 'folder' in handle
       ? await (await remote.request([handle.folder, name])).text()
       : await (await handle.getFile()).text()
-    // An edit made while reconnecting takes precedence over automatic restoration.
-    if (restoring && b.revision) return
     let doc: BoardDocument
     try {
       doc = decode(contents)
     } catch {
       throw Error('画板文件无效或格式不受支持')
     }
+    await fitTextHeights(doc.scene.items.filter(item => item.type === 'text' && item.html))
+    // An edit made while reconnecting takes precedence over automatic restoration.
+    if (restoring && b.revision) return
     this.load(doc, { handle, contents })
   }
 

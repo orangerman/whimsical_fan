@@ -2,6 +2,7 @@ import { board as b } from './board.ts'
 import { workspace } from './workspace.ts'
 import { cardKeys, keys, wireKeys, isShape, kinds, tools, title, type Kind, type Tool } from './catalog.ts'
 import { commitEditor, isSaveShortcut } from './editor.tsx'
+import { fitTextHeights } from './richText.ts'
 import { cancelDrag, clearGhost, cursor, held, overlay } from './gesture.ts'
 import { asMind, mermaid, outlineText, toMermaid } from './convert.ts'
 import { layoutMind } from './model.ts'
@@ -577,7 +578,7 @@ function paste(e: ClipboardEvent) {
   }
   pasteText(text)
 }
-export function pasteText(text: string, format = 'Auto') {
+export async function pasteText(text: string, format = 'Auto') {
   const p = b.snap(b.pasteAt || b.world(cursor.x ? cursor : b.middle))
   b.pasteAt = undefined
   b.close()
@@ -698,8 +699,14 @@ export function pasteText(text: string, format = 'Auto') {
           .replace(/<input [^>]*type="checkbox"[^>]*>/gi, (input) => (input.includes('checked') ? '☑' : '☐'))
       : undefined
     const w = rich ? 480 : Math.max(100, Math.min(480, text.length * 14))
-    const h = Math.max(36, Math.ceil(text.length / 28) * 36, text.split('\n').length * (rich ? 44 : 32))
-    b.add(create('text', p, { text, html, w, h, vertical: 'top' }), false)
+    const item = create('text', p, { text, html, w, vertical: 'top' })
+    b.imports++
+    try {
+      await fitTextHeights([item])
+    } finally {
+      b.imports--
+    }
+    b.add(item, false)
   }
 }
 export function bindKeys() {
