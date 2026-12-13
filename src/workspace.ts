@@ -13,6 +13,7 @@ export type BoardRequest = BoardAction & {
   finish: (value?: string) => void
 }
 export type BugBoardInfo = { id: number; name: string }
+type BoardEntry = { name: string; title?: string }
 type BoardFile = { handle: FileSystemFileHandle | { name: string; folder: string }; contents: string }
 type Picker = { showDirectoryPicker?: (options: { mode: 'readwrite' }) => Promise<FileSystemDirectoryHandle> }
 
@@ -66,19 +67,35 @@ async function write(file: BoardFile, doc: BoardDocument) {
 }
 
 const byName = new Intl.Collator(undefined, { numeric: true }).compare
-async function list(folder: Folder): Promise<string[]> {
-  if ('remote' in folder) return (await remote.request([folder.name])).json()
-  const names: string[] = []
-  for await (const entry of folder.values()) {
-    if (entry.kind === 'file' && entry.name.toLowerCase().endsWith(extension)) names.push(entry.name)
+const byFilename = (a: BoardEntry, b: BoardEntry) => byName(a.name, b.name)
+const lastFileKey = (folder: string) => 'board.lastFile.' + folder
+
+async function localTitle(handle: FileSystemFileHandle): Promise<string | undefined> {
+  try {
+    const file = await handle.getFile()
+    const title = JSON.parse(await file.text())?.scene?.name
+    if (typeof title === 'string') return title
+  } catch {
+    // Unreadable boards remain accessible by filename.
   }
-  return names.sort(byName)
+}
+
+async function list(folder: Folder, knownFiles: BoardEntry[] = []): Promise<BoardEntry[]> {
+  if ('remote' in folder) return (await remote.request([folder.name, 'boards'])).json()
+  const known = new Map(knownFiles.map(file => [file.name, file]))
+  const files: BoardEntry[] = []
+  for await (const entry of folder.values()) {
+    if (entry.kind !== 'file' || !entry.name.toLowerCase().endsWith(extension)) continue
+    const name = entry.name
+    files.push(known.get(name) ?? { name, title: await localTitle(entry as FileSystemFileHandle) })
+  }
+  return files.sort(byFilename)
 }
 
 class Workspace {
   folder?: Folder
   folders?: string[]
-  names: string[] = []
+  files: BoardEntry[] = []
   bugBoards: BugBoardInfo[] = []
   bugBoard?: BugBoardInfo
   active?: BoardFile
@@ -130,8 +147,7 @@ class Workspace {
       this.writing = write(this.active, doc)
       try {
         await this.writing
-        this.saved = doc
-        this.error = ''
+        this.markSaved(doc, this.active)
       } catch (error) {
         this.error = error instanceof Error ? error.message : '保存失败'
         throw error
@@ -178,13 +194,23 @@ class Workspace {
     }
   }
 
+  private markSaved(doc: BoardDocument, file?: BoardFile) {
+    if (file) {
+      const entry = this.files.find(item => item.name === file.handle.name)
+      if (entry) entry.title = doc.scene.name
+      if (file !== this.active && 'folder' in file.handle)
+        localStorage.setItem(lastFileKey(file.handle.folder), file.handle.name)
+    }
+    this.active = file
+    this.saved = doc
+    this.error = ''
+  }
+
   private load(doc: BoardDocument, file?: BoardFile) {
     this.checkReady()
     if (this.dirty || this.writing) throw Error('画板内容已更改，请重试。')
     if (!this.active) this.draft = snapshot()
-    this.active = file
-    this.saved = doc
-    this.error = ''
+    this.markSaved(doc, file)
     b.scene = doc.scene
     b.slides = doc.slides
     b.mode = doc.mode
@@ -207,6 +233,12 @@ class Workspace {
         const last = linked || localStorage.getItem('board.lastFolder')
         const name = last && this.folders.includes(last) ? last : this.folders[0]
         await this.switchFolder({ name, remote: true }, linked === name)
+        if (linked || last !== name || b.revision) return
+        const fileKey = lastFileKey(name)
+        const file = localStorage.getItem(fileKey)
+        if (!file) return
+        if (this.files.some(item => item.name === file)) await this.openFile(file, true)
+        else localStorage.removeItem(fileKey)
       }
     })
   }
@@ -224,12 +256,12 @@ class Workspace {
   }
 
   private async switchFolder(folder: Folder, linked = false) {
-    const names = await list(folder)
+    const files = await list(folder)
     await this.flush()
     if (this.active) this.load(this.draft)
     this.folder = folder
     if ('remote' in folder) localStorage.setItem('board.lastFolder', folder.name)
-    this.names = names
+    this.files = files
     b.side = true
     this.bugBoards = []
     this.bugBoard = undefined
@@ -326,24 +358,26 @@ class Workspace {
 
   refresh() {
     return this.run(async () => {
-      this.names = await list(this.folder!)
+      this.files = await list(this.folder!)
       await this.listBugBoards()
       if (this.folders) this.folders = await remote.connect(remote.key)
     })
   }
 
-  remove(name: string) {
+  remove(name: string, label: string) {
     return this.run(async () => {
       const folder = this.folder!
-      const label = name.slice(0, -extension.length)
       const confirmed = await this.ask({ kind: 'delete', name: label, folder: folder.name })
       if (confirmed === undefined) return
       this.checkReady()
       const active = this.active?.handle.name === name
       if (active) await this.flush()
-      if ('remote' in folder) await remote.request([folder.name, name], { method: 'DELETE' })
-      else await folder.removeEntry(name)
-      this.names = this.names.filter(file => file !== name)
+      if ('remote' in folder) {
+        await remote.request([folder.name, name], { method: 'DELETE' })
+        const key = lastFileKey(folder.name)
+        if (localStorage.getItem(key) === name) localStorage.removeItem(key)
+      } else await folder.removeEntry(name)
+      this.files = this.files.filter(file => file.name !== name)
       if (active) {
         // Keep edits made while the deletion was in flight on an unbound canvas.
         if (this.dirty || b.edit || b.busy || b.imports || b.renaming || b.presentation >= 0) {
@@ -362,20 +396,26 @@ class Workspace {
     return this.run(async () => {
       if (this.active?.handle.name === name && this.bugBoard) return this.showBugs()
       await this.flush()
-      const folder = this.folder!
-      const handle = 'remote' in folder ? { name, folder: folder.name } : await folder.getFileHandle(name)
-      const contents = 'folder' in handle
-        ? await (await remote.request([handle.folder, name])).text()
-        : await (await handle.getFile()).text()
-      let doc: BoardDocument
-      try {
-        doc = decode(contents)
-      } catch {
-        throw Error('画板文件无效或格式不受支持')
-      }
-      this.load(doc, { handle, contents })
+      await this.openFile(name)
       if (this.bugBoard) this.showBugs()
     })
+  }
+
+  private async openFile(name: string, restoring = false) {
+    const folder = this.folder!
+    const handle = 'remote' in folder ? { name, folder: folder.name } : await folder.getFileHandle(name)
+    const contents = 'folder' in handle
+      ? await (await remote.request([handle.folder, name])).text()
+      : await (await handle.getFile()).text()
+    // An edit made while reconnecting takes precedence over automatic restoration.
+    if (restoring && b.revision) return
+    let doc: BoardDocument
+    try {
+      doc = decode(contents)
+    } catch {
+      throw Error('画板文件无效或格式不受支持')
+    }
+    this.load(doc, { handle, contents })
   }
 
   create(copy: boolean) {
@@ -385,10 +425,10 @@ class Workspace {
       if (!name) return
       if (/[\\/:*?"<>|]/.test(name) || name === '.' || name === '..') throw Error('文件名无效')
       const filename = name + extension
-      const names = await list(folder)
-      if (names.some((n) => n.toLowerCase() === filename.toLowerCase())) throw Error('文件已存在')
       if (copy) await this.writing?.catch(() => {})
       else await this.flush()
+      const files = await list(folder, this.files)
+      if (files.some(file => file.name.toLowerCase() === filename.toLowerCase())) throw Error('文件已存在')
       this.checkReady()
       const doc: BoardDocument = copy
         ? { ...snapshot(), scene: { ...b.scene, name } }
@@ -398,7 +438,7 @@ class Workspace {
         : await folder.getFileHandle(filename, { create: true })
       const file = { handle, contents: '' }
       await write(file, doc)
-      this.names = [...names, filename].sort(byName)
+      this.files = [...files, { name: filename, title: name }].sort(byFilename)
       if (!copy) {
         this.load(doc, file)
         if (this.bugBoard) this.showBugs()
@@ -407,9 +447,7 @@ class Workspace {
       this.checkReady()
       if (this.writing) await this.writing.catch(() => {})
       if (!this.active) this.draft = { scene: { name: '未命名', items: [] }, mode: 'diagram', slides: [] }
-      this.active = file
-      this.error = ''
-      this.saved = doc
+      this.markSaved(doc, file)
       b.scene = { ...b.scene, name }
       b.revision++
     })

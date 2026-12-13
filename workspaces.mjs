@@ -22,6 +22,44 @@ async function entries(path, directories) {
   ).map(entry => entry.name).sort((a, b) => a.localeCompare(b, 'zh', { numeric: true }))
 }
 
+async function readBoard(path) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    if (!(await file.stat()).isFile()) throw Object.assign(Error('Invalid board'), { status: 404 })
+    return await file.readFile()
+  } finally {
+    await file.close()
+  }
+}
+
+// Read changed boards one at a time: a single file can contain 64 MB of attachments.
+async function listBoards(folder, cache) {
+  const boards = []
+  const previous = cache.get(folder)
+  const current = new Map()
+  for (const name of await entries(folder, false)) {
+    const path = join(folder, name)
+    let title
+    try {
+      const { ino, ctimeMs, size } = await lstat(path)
+      const saved = previous?.get(name)
+      if (saved?.ino === ino && saved.ctimeMs === ctimeMs) {
+        title = saved.title
+      } else if (size <= 64 * 1024 * 1024) {
+        const value = JSON.parse(await readBoard(path))?.scene?.name
+        if (typeof value === 'string') title = value
+      }
+      current.set(name, { ino, ctimeMs, title })
+    } catch (error) {
+      if (error.code === 'ENOENT') continue
+      // A damaged or unreadable board can still be identified by its filename.
+    }
+    boards.push({ name, title })
+  }
+  cache.set(folder, current)
+  return boards
+}
+
 // Publish only complete files. Creating a board must never replace an existing one.
 async function publish(folder, path, contents, create) {
   const temp = join(folder, '.' + randomUUID())
@@ -64,6 +102,8 @@ export async function workspaceRoutes(root, keyFile) {
     res.sendStatus(201)
   })
   router.get('/:folder', async (req, res) => res.json(await entries(res.locals.folder, false)))
+  const titles = new Map()
+  router.get('/:folder/boards', async (req, res) => res.json(await listBoards(res.locals.folder, titles)))
   bugRoutes(router)
   router.param('file', (req, res, next, name) => {
     if (!boardName(name)) return res.sendStatus(400)
@@ -71,13 +111,7 @@ export async function workspaceRoutes(root, keyFile) {
     next()
   })
   router.get('/:folder/:file', async (req, res) => {
-    const file = await open(res.locals.path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
-    try {
-      if (!(await file.stat()).isFile()) return res.sendStatus(404)
-      res.type('json').send(await file.readFile())
-    } finally {
-      await file.close()
-    }
+    res.type('json').send(await readBoard(res.locals.path))
   })
   router.delete('/:folder/:file', async (req, res) => {
     if (!(await lstat(res.locals.path)).isFile()) return res.sendStatus(404)
