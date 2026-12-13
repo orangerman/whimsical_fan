@@ -6,7 +6,7 @@ import { isFrame, isWire, title } from './catalog.ts'
 import { Glyph, OfflineIcon } from './icons.tsx'
 import { CodeText } from './code.tsx'
 import { appearance, cardTitleLines } from './model.ts'
-import { clean, font } from './editor.tsx'
+import { clean, font } from './richText.ts'
 import { connectorPath, curvePoints, indexItems, mindBranchPath, onPath, route, sizes, type Index } from './geometry.ts'
 import type { Item, Point, Tip } from './types.ts'
 

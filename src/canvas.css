@@ -182,6 +182,16 @@
 .body.text {
   padding: 4px;
 }
+/* Markdown already uses blocks and <br> for line breaks. Ignore the HTML separators. */
+:is(.body.text > div, .edit-field.text):has(> :is(p, ul, ol, h1, h2, h3, h4, h5, h6, blockquote, pre)) {
+  white-space: normal;
+}
+:is(.body.text, .edit-field.text) :is(h1, h2, h3, h4, h5, h6, blockquote, pre) {
+  margin-block: 0;
+}
+:is(.body.text, .edit-field.text) pre {
+  white-space: pre-wrap;
+}
 .body.note {
   padding: 16px;
 }
