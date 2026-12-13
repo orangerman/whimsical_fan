@@ -7,6 +7,8 @@ import type { Scene } from './types.ts'
 export const extension = '.board.json'
 type BoardDocument = { scene: Scene; mode: Mode; slides: string[] }
 type Folder = FileSystemDirectoryHandle | { name: string; remote: true }
+type BoardAction = { kind: 'create' | 'copy'; name: string } | { kind: 'delete'; name: string; folder: string }
+export type BoardRequest = BoardAction & { finish: (value?: string) => void }
 type BoardFile = { handle: FileSystemFileHandle | { name: string; folder: string }; contents: string }
 type Picker = { showDirectoryPicker?: (options: { mode: 'readwrite' }) => Promise<FileSystemDirectoryHandle> }
 
@@ -75,6 +77,7 @@ class Workspace {
   names: string[] = []
   active?: BoardFile
   pending = false
+  request?: BoardRequest
   error = ''
   private draft = snapshot()
   private saved = snapshot()
@@ -134,6 +137,16 @@ class Workspace {
   private checkReady() {
     if (b.busy || b.imports || b.edit || b.renaming || b.presentation >= 0)
       throw Error('请先完成编辑或导入')
+  }
+
+  private async ask(action: BoardAction) {
+    const value = await new Promise<string | undefined>(finish => {
+      this.request = { ...action, finish }
+      b.render()
+    })
+    this.request = undefined
+    b.render()
+    return value
   }
 
   private async run(action: () => Promise<void>) {
@@ -225,7 +238,9 @@ class Workspace {
     return this.run(async () => {
       const folder = this.folder!
       const label = name.slice(0, -extension.length)
-      if (!confirm('确定永久删除「' + folder.name + '」中的画板「' + label + '」？此操作无法撤销。')) return
+      const confirmed = await this.ask({ kind: 'delete', name: label, folder: folder.name })
+      if (confirmed === undefined) return
+      this.checkReady()
       const active = this.active?.handle.name === name
       if (active) await this.flush()
       if ('remote' in folder) await remote.request([folder.name, name], { method: 'DELETE' })
@@ -266,7 +281,7 @@ class Workspace {
   create(copy: boolean) {
     return this.run(async () => {
       const folder = this.folder!
-      const name = prompt('画板文件名', copy ? b.scene.name : '未命名')?.trim().replace(/\.board\.json$/i, '')
+      const name = await this.ask({ kind: copy ? 'copy' : 'create', name: copy ? b.scene.name : '未命名' })
       if (!name) return
       if (/[\\/:*?"<>|]/.test(name) || name === '.' || name === '..') throw Error('文件名无效')
       const filename = name + extension

@@ -341,6 +341,57 @@ aside {
   border-right: 1px solid var(--border);
   overflow: auto;
 }
+.board-dialog {
+  width: min(380px, calc(100% - 32px));
+  padding: 0;
+  color: var(--fg);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 16px 56px #0004;
+}
+.board-dialog::backdrop {
+  background: rgb(10 16 26 / 45%);
+}
+.board-dialog form {
+  display: grid;
+  gap: 18px;
+  padding: 22px;
+}
+.board-dialog h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.board-dialog p {
+  margin: 0;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.board-dialog strong {
+  color: var(--fg);
+}
+.board-dialog input {
+  padding: 10px 12px;
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+}
+.board-dialog input:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--blue) 22%, transparent);
+}
+.board-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.board-dialog-actions button {
+  min-width: 68px;
+  border-radius: 7px;
+}
+.board-dialog .danger {
+  background: #c73531;
+}
 .workspace {
   margin: 0;
   padding: 0 0 10px;
