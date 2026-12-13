@@ -510,6 +510,11 @@ aside {
 .workspace input:focus {
   border-color: var(--blue);
 }
+.board-list-toggle {
+  flex: 1;
+  justify-content: flex-start;
+  margin-left: -6px;
+}
 .board-files {
   max-height: 36vh;
   overflow: auto;
