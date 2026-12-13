@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { Board } from '../src/board.ts'
 import { execute } from '../src/bridge.ts'
-import { connect, copies, create, dropMind, expand, quickAdd, removeItems, visibleItems } from '../src/model.ts'
+import { cardTitleLines, connect, copies, create, dropMind, expand, quickAdd, removeItems, visibleItems } from '../src/model.ts'
 import { anchor, attach, endpoints, indexItems, route } from '../src/geometry.ts'
 import { mermaid, toMermaid } from '../src/convert.ts'
 import { convertEntity } from '../src/er.ts'
@@ -301,6 +301,46 @@ test('Slide wrapping, skipping and exiting presentation preserve the original vi
   board.present(-1)
   assert.deepEqual(board.view, view)
 })
+test('Card detail edits track unsaved changes and reflow the stack in one undo step', () => {
+  const b = new Board()
+  const stack = create('stack', at, { h: 240 })
+  b.add(stack, false)
+  b.addCard(stack)
+  const first = b.current!.id
+  b.addCard(stack)
+  const second = b.current!.id
+  b.select([first])
+  b.patch({ checked: true })
+  const before = b.scene
+  b.toggle('card')
+  b.changeCard({ details: '草稿' })
+  assert.equal(b.edit?.dirty, true)
+  b.changeCard({ details: '' })
+  assert.equal(b.edit?.dirty, false)
+  b.finishCard()
+  assert.equal(b.scene, before)
+
+  const text = '卡片长标题'.repeat(8)
+  b.toggle('card')
+  b.changeCard({ text, details: '保留描述', tags: '设计，评审, , 本周' })
+  assert.equal(b.scene, before)
+  b.finishCard()
+  const card = b.index.get(first)!
+  assert.equal(b.edit, undefined)
+  assert.equal(card.text, text)
+  assert.equal(card.details, '保留描述')
+  assert.deepEqual(card.tags, ['设计', '评审', '本周'])
+  assert.equal(card.checked, true)
+  assert.equal(card.w, 216)
+  assert.equal(cardTitleLines(card), 5)
+  assert.equal(cardTitleLines({ ...card, h: 112 }), 1)
+  const next = b.index.get(second)!
+  assert.equal(next.y, card.y + card.h + 12)
+  assert.ok(b.index.get(stack.id)!.h >= next.y - stack.y + next.h + 48)
+  b.travel()
+  assert.equal(b.scene, before)
+})
+
 test('Repeated diagram commands keep the previous graph clear and update old card stacks', () => {
   const b = new Board()
   const args = { nodes: [{ id: 'one', type: 'rectangle' as const }] }

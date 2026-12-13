@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { board as b } from './board.ts'
+import { board as b, type CardDraft } from './board.ts'
 import { workspace, boardLabel, extension, type BugBoardInfo } from './workspace.ts'
 import { ProjectPicker } from './ProjectPicker.tsx'
 import { Columns3 } from 'lucide-react'
@@ -846,30 +846,27 @@ function PasteAs() {
     </form>
   )
 }
-function CardDetail({ i }: { i: Item }) {
-  const [name, rename] = useState(i.text),
-    [info, change] = useState(i.details || ''),
-    [tags, set] = useState(i.tags?.join(', ') || '')
+function CardDetail({ draft }: { draft: CardDraft }) {
   return (
     <form
       className="card-editor"
       onSubmit={(e) => {
         e.preventDefault()
-        b.patch({
-          text: name,
-          details: info,
-          tags: tags
-            .split(/[,，]/)
-            .map((t) => t.trim())
-            .filter(Boolean),
-          h: Math.max(84, 64 + (info ? 24 : 0) + (tags ? 24 : 0)),
-        })
-        b.close()
+        b.finishCard()
       }}
     >
-      <input autoFocus value={name} onChange={(e) => rename(e.target.value)} placeholder="卡片标题" />
-      <textarea placeholder="描述" value={info} onChange={(e) => change(e.target.value)} />
-      <input placeholder="标签，用逗号分隔" value={tags} onChange={(e) => set(e.target.value)} />
+      <input
+        autoFocus
+        placeholder="卡片标题"
+        value={draft.text}
+        onChange={(e) => b.changeCard({ text: e.target.value })}
+      />
+      <textarea placeholder="描述" value={draft.details} onChange={(e) => b.changeCard({ details: e.target.value })} />
+      <input
+        placeholder="标签，用逗号分隔"
+        value={draft.tags}
+        onChange={(e) => b.changeCard({ tags: e.target.value })}
+      />
       <button className="primary">完成</button>
     </form>
   )
@@ -1148,7 +1145,7 @@ export function Panels() {
       {panel === 'slides' && <Slides />}
       {panel === 'history' && <History />}
       {panel === 'table' && b.current?.cells && <TableMenu i={b.current} />}
-      {panel === 'card' && b.current && <CardDetail i={b.current} />}
+      {panel === 'card' && b.edit?.card && <CardDetail draft={b.edit.card} />}
       {(panel === 'link' || panel === 'url') && <LinkDialog attach={panel === 'url'} />}
       {panel === 'settings' && (
         <>

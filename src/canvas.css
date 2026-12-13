@@ -508,7 +508,6 @@
     repeating-linear-gradient(120deg, transparent 0 40px, #8b9bab55 40px 45px),
     repeating-linear-gradient(30deg, transparent 0 50px, #8b9bab55 50px 55px);
 }
-.node-card .card,
 .stack {
   padding: 13px 14px;
   overflow: hidden;
@@ -517,33 +516,55 @@
   display: flex;
   flex-direction: column;
   justify-content: center;
-  gap: 4px;
+  padding: 12px 14px;
+  overflow: hidden;
+  gap: 8px;
   box-shadow: var(--shadow);
+}
+.node-card .card > * {
+  flex-shrink: 0;
+}
+.card-tags {
+  display: flex;
+  gap: 4px;
+  font-size: 12px;
+  line-height: 20px;
+}
+.card-tags .tag {
+  background: #10171e40;
+  padding: 0 7px;
+  border-radius: 5px;
+}
+.node-card .wire-label {
+  align-items: flex-start;
+}
+.node-card .wire-label > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 .node-card .card small {
-  color: #a5b2c1;
+  font-size: 14px;
+  line-height: 20px;
+}
+.card-tags .tag,
+.node-card .card small {
   text-overflow: ellipsis;
   overflow: hidden;
   white-space: nowrap;
 }
 .node-card .card button {
+  margin-top: max(0px, calc(0.66em - 8.5px));
   border-radius: 50%;
   width: 17px;
   min-height: 17px;
   height: 17px;
-  border: 1.5px solid #a7b4c4;
+  border: 1.5px solid currentColor;
   padding: 0;
 }
 .node-card .card button.done {
   background: #439688;
-}
-.tag {
-  background: #536792;
-  padding: 2px 8px;
-  font-size: 12px;
-  margin-right: 4px;
-  border-radius: 5px;
 }
 .stack > button {
   position: absolute;

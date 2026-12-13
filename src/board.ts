@@ -3,6 +3,7 @@ import { indexItems, itemBox, sceneBox } from './geometry.ts'
 import {
   arrange,
   autoLayout,
+  cardHeight,
   copies,
   create,
   dropCard,
@@ -33,7 +34,18 @@ import {
 } from './types.ts'
 
 type State = { scene: Scene; selection: string[]; label: string }
-export type Edit = { id: string; cell?: [number, number]; label?: number; initial?: string; dirty?: boolean }
+export type CardDraft = { text: string; details: string; tags: string }
+function cardDraft(i: Item): CardDraft {
+  return { text: i.text, details: i.details || '', tags: i.tags?.join(', ') || '' }
+}
+export type Edit = {
+  id: string
+  cell?: [number, number]
+  label?: number
+  initial?: string
+  card?: CardDraft
+  dirty?: boolean
+}
 export class Board {
   scene: Scene = { items: [], name: '未命名' }
   selection: string[] = []
@@ -279,6 +291,11 @@ export class Board {
   toggle(panel: string) {
     const next = this.panel === panel ? '' : panel
     this.close()
+    if (next === 'card') {
+      const i = this.current
+      if (i?.type !== 'card' || i.locked) return
+      this.edit = { id: i.id, card: cardDraft(i) }
+    }
     this.panel = next
     this.render()
   }
@@ -414,6 +431,30 @@ export class Board {
     const added = this.current!
     this.reveal(added)
     this.startEdit(added)
+  }
+  changeCard(change: Partial<CardDraft>) {
+    const edit = this.edit
+    if (!edit?.card) return
+    const original = cardDraft(this.index.get(edit.id)!)
+    const draft = { ...edit.card, ...change }
+    edit.card = draft
+    edit.dirty = draft.text !== original.text || draft.details !== original.details || draft.tags !== original.tags
+    this.render()
+  }
+  finishCard() {
+    const edit = this.edit
+    if (!edit?.card) return
+    if (edit.dirty) {
+      const i = this.index.get(edit.id)!
+      const original = cardDraft(i)
+      const { text, details, tags } = edit.card
+      const patch: Partial<Item> = {}
+      if (text !== original.text) patch.text = text
+      if (details !== original.details) patch.details = details
+      if (tags !== original.tags) patch.tags = tags.split(/[,，]/).map((tag) => tag.trim()).filter(Boolean)
+      this.patch({ ...patch, h: cardHeight({ ...i, ...patch }) }, [i.id], '编辑卡片')
+    }
+    this.close()
   }
   addCard(stack: Item) {
     const card = this.make('card', { x: stack.x + 12, y: stack.y + 48 }, { parent: stack.id })

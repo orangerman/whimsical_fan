@@ -226,7 +226,7 @@ function Stage() {
       />
       <div className="world" style={{ transform: `translate(${x}px,${y}px) scale(${z})` }}>
         {artwork}
-        {b.edit && b.index.has(b.edit.id) && (
+        {b.edit && !b.edit.card && b.index.has(b.edit.id) && (
           <Editor
             key={b.edit.id + ':' + b.edit.cell + ':' + b.edit.label}
             edit={b.edit}
@@ -466,7 +466,7 @@ document.addEventListener(
   (e) => {
     hideTip()
     const el = e.target as HTMLElement
-    if (!el.closest('.editor,.float') && b.edit) commitEditor()
+    if (b.edit && !el.closest('.editor,.float,.panel-card')) commitEditor()
     if (!el.closest('.toolbar,.stage,.float')) clearGhost()
   },
   true,
