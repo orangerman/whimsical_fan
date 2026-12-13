@@ -4,7 +4,7 @@ import { cardColors, isShape, notes, palette, shapes, title } from './catalog.ts
 import { chooseFile, run, shortcut } from './commands.ts'
 import { convertEntity } from './er.ts'
 import { commitEditor } from './editor.tsx'
-import { anchor, endpoints, indexItems, itemBox, route, sides, sizes } from './geometry.ts'
+import { anchor, indexItems, itemBox, onPath, route, sides, sizes } from './geometry.ts'
 import { clearGhost, ghostFor, overlay } from './gesture.ts'
 import { Btn, Glyph, IconList } from './icons.tsx'
 import { Edge, Node, strokePath } from './nodes.tsx'
@@ -202,13 +202,12 @@ export function Handles({ visible }: { visible: Box }) {
   if (!item || b.presentation >= 0) return null
   const single = b.selection.length === 1
   if (item.type === 'connector' && single) {
-    const { a, b: end } = endpoints(item, b.index)
     const points = route(item, b.index)
-    const bend = item.bend || center(box)
+    const bend = item.bend || (item.route === 'elbow' ? onPath(points, 0.5) : center(box))
     if (b.edit) return null
     return item.locked ? null : (
       <>
-        {[a, end, bend].map((p, k) => (
+        {[points[0], points.at(-1)!, bend].map((p, k) => (
           <span
             key={k}
             className={'port ' + (k === 2 ? 'bend' : '')}

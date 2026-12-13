@@ -1,26 +1,11 @@
+import { anchor, automaticElbow, direction } from './routing.ts'
 import { bounds, center, clamp, contains, distance, fromPoints, minus, plus } from './types.ts'
 import type { Box, End, Item, Point, Side } from './types.ts'
 
-export const sides: Side[] = ['top', 'right', 'bottom', 'left']
-export const normal: Record<Side, Point> = {
-  left: { x: -1, y: 0 },
-  right: { x: 1, y: 0 },
-  top: { x: 0, y: -1 },
-  bottom: { x: 0, y: 1 },
-}
-export const opposite = (s: Side) => sides[(sides.indexOf(s) + 2) % 4]
+export { anchor, direction, normal, opposite, sides } from './routing.ts'
 export type Index = Map<string, Item>
 export const indexItems = (items: Item[]) => new Map(items.map((i) => [i.id, i]))
 
-export function anchor(b: Box, side: Side, offset = 0): Point {
-  const n = normal[side]
-  return { x: b.x + b.w / 2 + n.x * (b.w / 2 + offset), y: b.y + b.h / 2 + n.y * (b.h / 2 + offset) }
-}
-export function direction(b: Box, p: Point): Side {
-  const d = minus(p, center(b))
-  if (Math.abs(d.x) * b.h > Math.abs(d.y) * b.w) return d.x > 0 ? 'right' : 'left'
-  return d.y > 0 ? 'bottom' : 'top'
-}
 export const sum = (ns: number[]) => ns.reduce((a, b) => a + b, 0)
 export function sizes(item: Item, axis: 'row' | 'col') {
   const count = axis === 'row' ? item.cells!.length : item.cells![0].length
@@ -68,22 +53,7 @@ export function attach(items: Item[], p: Point, margin: number, skip?: string): 
   const side = direction(box, p)
   return { ...anchor(box, side), side, id: item.id, cell }
 }
-function elbowSides(s: Box, t: Box, start: Side, end: Side): [Side, Side] {
-  const gap: Record<Side, number> = {
-    top: s.y - (t.y + t.h),
-    bottom: t.y - (s.y + s.h),
-    left: s.x - (t.x + t.w),
-    right: t.x - (s.x + s.w),
-  }
-  // Keep a valid user-selected corner or pair of facing edges.
-  const delta = minus(anchor(t, end), anchor(s, start))
-  const along = (side: Side) => delta.x * normal[side].x + delta.y * normal[side].y
-  if (along(start) > 0 && along(end) < 0) return [start, end]
-
-  const facing = sides.reduce((best, side) => gap[side] > gap[best] ? side : best)
-  return gap[facing] > 0 ? [facing, opposite(facing)] : [start, end]
-}
-export function endpoints(item: Item, index: Index, offset = 0) {
+function resolveEndpoints(item: Item, index: Index, offset = 0) {
   const a = item.a!,
     b = item.b!
   const s = target(a, index),
@@ -94,14 +64,16 @@ export function endpoints(item: Item, index: Index, offset = 0) {
     return { a: anchor(s, start, offset), b: anchor(t, end, offset), start, end } as const
   }
   const loop = !!a.id && a.id === b.id && !a.cell && !b.cell
-  let start = a.side ?? (loop ? 'right' : s ? direction(s, t ? center(t) : b) : undefined)
-  let end = b.side ?? (loop ? 'top' : t ? direction(t, s ? center(s) : a) : undefined)
   if (
-    s && t && start && end && !loop && item.route === 'elbow' && !item.bend &&
+    a.id && b.id && !loop && item.route === 'elbow' && !item.bend &&
     !a.cell && !b.cell && a.offset === undefined && b.offset === undefined
   ) {
-    ;[start, end] = elbowSides(s, t, start, end)
+    const source = index.get(a.id)
+    const target = index.get(b.id)
+    if (source && target) return automaticElbow(item, index, source, target, offset)
   }
+  const start = a.side ?? (loop ? 'right' : s ? direction(s, t ? center(t) : b) : undefined)
+  const end = b.side ?? (loop ? 'top' : t ? direction(t, s ? center(s) : a) : undefined)
   function position(box: Box | undefined, e: End, side?: Side) {
     if (!box) return e
     if (e.offset !== undefined) return { x: center(box).x, y: box.y + Math.min(box.h, e.offset) }
@@ -109,8 +81,14 @@ export function endpoints(item: Item, index: Index, offset = 0) {
   }
   return { a: position(s, a, start), b: position(t, b, end), start, end }
 }
+export function endpoints(item: Item, index: Index, offset = 0) {
+  const { a, b, start, end } = resolveEndpoints(item, index, offset)
+  return { a, b, start, end }
+}
 export function route(item: Item, index: Index, offset = 0) {
-  const { a, b, start, end } = endpoints(item, index, offset)
+  const resolved = resolveEndpoints(item, index, offset)
+  if ('points' in resolved) return resolved.points
+  const { a, b, start, end } = resolved
   if (start === 'right' && end === 'right' && item.route === 'elbow' && !item.bend &&
       index.get(item.a!.id!)?.erDomain && index.get(item.b!.id!)?.erDomain) {
     const x = Math.max(a.x, b.x) + 72
