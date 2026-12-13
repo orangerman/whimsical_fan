@@ -85,7 +85,34 @@ export class Board {
   renaming = false
   side = false
   map = false
-  light = false
+  private manualLight = false
+  private systemLight?: MediaQueryList
+  watchTheme() {
+    try {
+      const saved = localStorage.getItem('board.theme')
+      if (saved === 'light' || saved === 'dark') {
+        this.manualLight = saved === 'light'
+        return
+      }
+    } catch {
+      // Fall back to the system preference when storage is unavailable.
+    }
+    this.systemLight = matchMedia('(prefers-color-scheme: light)')
+    this.systemLight.addEventListener('change', this.render)
+  }
+  get light() {
+    return this.systemLight?.matches ?? this.manualLight
+  }
+  set light(value: boolean) {
+    this.systemLight?.removeEventListener('change', this.render)
+    this.systemLight = undefined
+    this.manualLight = value
+    try {
+      localStorage.setItem('board.theme', value ? 'light' : 'dark')
+    } catch {
+      // Keep the manual choice for this page when storage is full.
+    }
+  }
   showGrid = true
   snapGrid = true
   snapObjects = true

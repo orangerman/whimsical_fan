@@ -318,3 +318,44 @@ test('Repeated diagram commands keep the previous graph clear and update old car
   execute(b, 'delete_items', { ids: ['a'] })
   assert.equal(b.index.get('b')!.y, first)
 })
+
+test('Theme follows the system until a manual choice and restores both choices on reload', t => {
+  const system = Object.assign(new EventTarget(), { matches: false })
+  const storage = new Map<string, string>()
+  const browser = {
+    matchMedia: () => system,
+    localStorage: { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) },
+  }
+  for (const [name, value] of Object.entries(browser)) {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, name)
+    Object.defineProperty(globalThis, name, { value, configurable: true })
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, name, previous)
+      else Reflect.deleteProperty(globalThis, name)
+    })
+  }
+  function load() {
+    const board = new Board()
+    board.watchTheme()
+    return board
+  }
+
+  const first = load()
+  assert.equal(first.light, false)
+  const before = first.snapshot()
+  system.matches = true
+  system.dispatchEvent(new Event('change'))
+  assert.notEqual(first.snapshot(), before)
+  assert.equal(first.light, true)
+  assert.equal(storage.size, 0)
+
+  first.light = false
+  assert.equal(first.light, false)
+  const dark = load()
+  assert.equal(dark.light, false)
+  dark.light = true
+  system.matches = false
+  system.dispatchEvent(new Event('change'))
+  assert.equal(dark.light, true)
+  assert.equal(load().light, true)
+})

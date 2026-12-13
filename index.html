@@ -18,11 +18,22 @@
         font: 14px system-ui, sans-serif;
       }
       #startup a { color: inherit }
-      @media (prefers-color-scheme: light) {
-        body { background: #f3f5f8 }
-        #startup { color: #1b2430 }
-      }
     </style>
+    <style id="startup-light" media="(prefers-color-scheme: light)">
+      body { background: #f3f5f8 }
+      #startup { color: #1b2430 }
+    </style>
+    <script>
+      // Match the saved theme before the app bundle loads.
+      try {
+        const theme = localStorage.getItem('board.theme')
+        if (theme === 'light' || theme === 'dark') {
+          document.getElementById('startup-light').media = theme === 'light' ? 'all' : 'not all'
+        }
+      } catch {
+        // Use the system colors if storage is unavailable.
+      }
+    </script>
   </head>
   <body>
     <div id="root">
