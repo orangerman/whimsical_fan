@@ -34,6 +34,7 @@ import {
   Sparkles,
   X,
   RotateCcw,
+  Send,
 } from 'lucide-react'
 import './bugs.css'
 import { BugAttachments, useAttachmentInput } from './BugAttachments.tsx'
@@ -71,7 +72,7 @@ type BoardData = {
   workingBugs?: Pick<Summary, 'id' | 'session'>[]
   term: string
 }
-type ArchiveTarget = Pick<Summary, 'id' | 'version'>
+type BugTarget = Pick<Summary, 'id' | 'version'>
 type LeavingDetail = { bug: Summary; expanded: boolean }
 const defaultView = localStorage.getItem('bugs.view') === 'list' ? 'list' : 'board'
 
@@ -700,10 +701,11 @@ function animateColumns(area: HTMLElement, update: () => void) {
 
 export default function BugBoard({ project, board }: { project: string; board: BugBoardInfo }) {
   const path = [project, 'bugs', 'boards', String(board.id)]
-  const prompt = `你是当前代码仓库的主监听会话，只负责监听和分派，直到我要求停止。所有画板 MCP 调用都限定 project=${JSON.stringify(project)}、board=${board.id}（看板 ${JSON.stringify(board.name)}）。
+  const prompt = `你是当前代码仓库的主监听会话，负责监听、分派问题和接收已完成任务的通知，直到我要求停止。所有画板 MCP 调用都限定 project=${JSON.stringify(project)}、board=${board.id}（看板 ${JSON.stringify(board.name)}）。
 
 主会话：
-1. 用稳定的主会话 session 循环调用 wait_for_bug，超时或返回空值就继续等待。
+1. 用稳定的主会话 session 和 notices=true 循环调用 wait_for_bug，超时或返回空值就继续等待。
+收到 notice 时，这是给主会话的通知。用通知的 id 调用 ack_bug_notice，仅签收成功后处理。向我转述 message，用 get_bug 核对 bugs 中各项仍为 done 且 version 匹配。按我在主会话约定的项目流程处理 merge（可以合并）或 deploy（可以部署）。流程未约定或记录已变化时先问我。通知无需领取或分派问题，处理后继续监听。
 2. 收到问题后，为本次领取生成独立的工作 session（如 bug-<id>-<UUID>），用它和返回的 id、version 调用 claim_bug。领取冲突就继续监听，只有领取成功才创建会话。
 3. 每个问题新建一个在 Codex 会话列表中独立可见的会话，标题严格使用「#<id> <title>」，用领取结果中的编号和原始标题替换占位符。传入项目、看板编号、问题 id、工作 session、领取后的 version 和下方工作指令。异步启动后立即继续监听，允许多个问题并行处理。
 4. 若无法创建独立会话，用该工作 session 和最新 version 调用 update_bug 标记 blocked，说明原因并告知我。不要在主会话中修复。
@@ -746,7 +748,8 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const root = useRef<HTMLDivElement>(null)
   const [error, setError] = useState('')
   const [offline, setOffline] = useState('')
-  const [undo, setUndo] = useState<{ archived: boolean; targets: ArchiveTarget[] }>()
+  const [undo, setUndo] = useState<{ archived: boolean; targets: BugTarget[] }>()
+  const [noticeTargets, setNoticeTargets] = useState<BugTarget[]>()
   const [refresh, reload] = useState(0)
   const [renaming, setRenaming] = useState(false)
 
@@ -781,6 +784,15 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const current = detail?.id === displayed?.id ? detail : undefined
   const index = displayed ? ordered.indexOf(displayed) : -1
   const workers = offline ? [] : (data?.listeners ?? [])
+
+  useEffect(() => {
+    if (!noticeTargets || !data) return
+    const done = new Map(data.bugs.filter(bug => bug.status === 'done').map(bug => [bug.id, bug.version]))
+    if (!done.size || noticeTargets.some(bug => done.get(bug.id) !== bug.version)) {
+      setNoticeTargets(undefined)
+      canvas.toast('问题已更新，请重新选择')
+    }
+  }, [data, noticeTargets])
 
   useEffect(() => {
     if (!submission || busy) return
@@ -969,6 +981,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
   }
   function switchView(next: BugBoardView['view']) {
     if (busy || view === next) return
+    setNoticeTargets(undefined)
     pendingSearchKey.current = null
     setFilteredFolds(undefined)
     if (archived || next === 'archived') {
@@ -998,6 +1011,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
     }
   }
   function filter(nextPriority: string, nextReporter: string, nextQuery: string) {
+    setNoticeTargets(undefined)
     pendingSearchKey.current = null
     const nextFiltering = !!(nextPriority || nextReporter || bugSearchTerm(nextQuery))
     if (nextFiltering) {
@@ -1068,6 +1082,11 @@ export default function BugBoard({ project, board }: { project: string; board: B
       return
     }
     if (target instanceof Element && target.closest('select, textarea')) return
+    if (key === 'Escape' && noticeTargets) {
+      event.preventDefault()
+      setNoticeTargets(undefined)
+      return
+    }
     if (key === 'Escape' && active) {
       event.preventDefault()
       toggleDetail()
@@ -1089,7 +1108,24 @@ export default function BugBoard({ project, board }: { project: string; board: B
     const timer = window.setTimeout(() => setUndo(undefined), 5500)
     return () => window.clearTimeout(timer)
   }, [undo])
-  async function archiveBugs(items: ArchiveTarget[], toArchive = !archived, undoing = false) {
+  async function notify(action: 'merge' | 'deploy') {
+    if (busy || !noticeTargets?.length) return
+    setBusy(true)
+    try {
+      await remote.request([...path, 'notices'], {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, bugs: noticeTargets }),
+      })
+      setNoticeTargets(undefined)
+      canvas.toast('通知已发送，等待主会话接收')
+    } catch (e) {
+      canvas.toast((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+  async function archiveBugs(items: BugTarget[], toArchive = !archived, undoing = false) {
     if (busy) return
     setBusy(true)
     setError('')
@@ -1268,40 +1304,61 @@ export default function BugBoard({ project, board }: { project: string; board: B
               {groups.map(({ status, items }) => {
                 const closed = folded.includes(status)
                 const limit = list ? items.length : limits[status] ?? pageSize
+                const picking = status === 'done' ? noticeTargets : undefined
                 if (list && !items.length && !archived) return null
                 return (
                   <section key={status} className={status}
                     onDragOver={event => { if (dragging) event.preventDefault() }}
                     onDrop={event => { if (dragging) { event.preventDefault(); moveColumn(status) } }}
                   >
-                    <h3 className="bug-line" draggable={!list && status !== 'archived'}
-                      title={list ? undefined : '拖动列头调整顺序'}
-                      onDragStart={event => {
-                        if (status === 'archived' || list) return
-                        event.dataTransfer.setData('text/plain', labels[status])
-                        setDragging(status)
-                      }}
-                      onDragEnd={() => setDragging(undefined)}
-                    >
-                      <button aria-label={labels[status]} aria-expanded={!closed}
-                        onClick={() => fold(closed ? folded.filter(s => s !== status) : [...folded, status])}>
-                        {closed ? <ChevronRight /> : list && <ChevronDown />}
-                        <BugStatus status={status} /><small>{items.length}</small>
-                      </button>
-                      <span className="spacer" />
-                      {!list && status === 'pending' && (
-                        <button ref={quickTrigger} title="快速添加" aria-label="快速添加" disabled={busy} onClick={quickAdd}><Plus /></button>
-                      )}
-                      {status === 'done' && items.length > 0 && (
-                        <button className="archive-all"
-                          title={`归档${filtering ? '匹配的' : '本看板全部'} ${items.length} 条已完成问题`}
-                          aria-label={filtering ? '归档匹配项' : '一键归档'}
-                          disabled={busy || searching} onClick={() => void archiveBugs(items)}>
-                          <Archive />
-                          {filtering ? '归档匹配项' : '一键归档'}
+                    {picking ? (
+                      <h3 className="bug-line bug-notify">
+                        <button aria-label="取消选择" disabled={busy} onClick={() => setNoticeTargets(undefined)}>
+                          <X />已选 {picking.length}
                         </button>
-                      )}
-                    </h3>
+                        <span className="spacer" />
+                        <button title="通知主会话可以合并" disabled={busy || !picking.length} onClick={() => void notify('merge')}>可以合并</button>
+                        <button title="通知主会话可以部署" disabled={busy || !picking.length} onClick={() => void notify('deploy')}>可以部署</button>
+                      </h3>
+                    ) : (
+                      <h3 className="bug-line" draggable={!list && status !== 'archived'}
+                        title={list ? undefined : '拖动列头调整顺序'}
+                        onDragStart={event => {
+                          if (status === 'archived' || list) return
+                          event.dataTransfer.setData('text/plain', labels[status])
+                          setDragging(status)
+                        }}
+                        onDragEnd={() => setDragging(undefined)}
+                      >
+                        <button aria-label={labels[status]} aria-expanded={!closed}
+                          onClick={() => fold(closed ? folded.filter(s => s !== status) : [...folded, status])}>
+                          {closed ? <ChevronRight /> : list && <ChevronDown />}
+                          <BugStatus status={status} /><small>{items.length}</small>
+                        </button>
+                        <span className="spacer" />
+                        {!list && status === 'pending' && (
+                          <button ref={quickTrigger} title="快速添加" aria-label="快速添加" disabled={busy} onClick={quickAdd}><Plus /></button>
+                        )}
+                        {status === 'done' && items.length > 0 && (
+                          <>
+                            <button title="通知主会话" aria-label="通知主会话" disabled={busy || searching}
+                              onClick={() => {
+                                unfold(items[0])
+                                setNoticeTargets([])
+                              }}>
+                              <Send />
+                            </button>
+                            <button className="archive-all"
+                              title={`归档${filtering ? '匹配的' : '本看板全部'} ${items.length} 条已完成问题`}
+                              aria-label={filtering ? '归档匹配项' : '一键归档'}
+                              disabled={busy || searching} onClick={() => void archiveBugs(items)}>
+                              <Archive />
+                              {filtering ? '归档匹配项' : '一键归档'}
+                            </button>
+                          </>
+                        )}
+                      </h3>
+                    )}
                     {!closed && (
                       <div className="bug-rows">
                         {!list && status === 'pending' && submission && (
@@ -1329,11 +1386,21 @@ export default function BugBoard({ project, board }: { project: string; board: B
                             </div>
                           </form>
                         )}
-                        {items.slice(0, limit).map(b => (
-                          <Card key={b.id} bug={b} path={path} board={!list} fields={visible}
-                            selected={b.id === active?.id} open={() => toggleDetail(b.id)}
-                            busy={busy} archive={() => void archiveBugs([b])} />
-                        ))}
+                        {items.slice(0, limit).map(b => {
+                          const checked = picking?.some(item => item.id === b.id)
+                          return (
+                            <Card key={b.id} bug={b} path={path} board={!list} fields={visible}
+                              selecting={!!picking} selected={checked ?? (b.id === active?.id)}
+                              open={() => {
+                                if (!picking) return toggleDetail(b.id)
+                                if (busy) return
+                                setNoticeTargets(checked
+                                  ? picking.filter(item => item.id !== b.id)
+                                  : [...picking, { id: b.id, version: b.version }])
+                              }}
+                              busy={busy} archive={() => void archiveBugs([b])} />
+                          )
+                        })}
                         {items.length > limit && (
                           <button className="bug-more"
                             onClick={() => setLimits(current => ({ ...current, [status]: limit + pageSize }))}>

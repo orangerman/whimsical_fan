@@ -19,7 +19,7 @@ export const remote = {
     if (parts[1] === 'bugs' && !response.ok) {
       if (parts[2] === 'boards' && (parts.length === 3 || options.method === 'PATCH') && response.status === 409)
         throw Error('看板名称已存在')
-      if (parts[4] === 'archive' && response.status === 409) throw Error('问题已更新，请核对后重试')
+      if (['archive', 'notices'].includes(parts[4]) && response.status === 409) throw Error('问题已更新，请核对后重试')
       if (response.status === 409) throw Error('问题已更新，请关闭详情后重新打开')
       if (response.status === 413) throw Error('附件过大，请缩小后重试')
       if (response.status === 400) throw Error('请检查字段长度和附件格式')

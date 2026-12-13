@@ -16,6 +16,8 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
+  Square,
+  SquareCheck,
   X,
 } from 'lucide-react'
 import { remote } from './remote.ts'
@@ -137,6 +139,7 @@ export function Card({
   board,
   selected,
   open,
+  selecting,
   busy,
   archive,
 }: {
@@ -146,6 +149,7 @@ export function Card({
   board: boolean
   selected: boolean
   open: () => void
+  selecting: boolean
   busy: boolean
   archive: () => void
 }) {
@@ -169,7 +173,12 @@ export function Card({
           <CardImage key={bug.version} path={[...path, String(bug.id)]} />
         )}
         <span className="bug-card-content">
-          <strong>{bug.title}</strong>
+          {!selecting ? <strong>{bug.title}</strong> : (
+            <span className="bug-line bug-check">
+              {selected ? <SquareCheck /> : <Square />}
+              <strong>{bug.title}</strong>
+            </span>
+          )}
           {branch && (
             <span className="bug-branch">
               <GitBranch aria-label="修复分支" />
@@ -191,7 +200,7 @@ export function Card({
           </span>
         </span>
       </button>
-      {(archived || bug.status === 'done') && (
+      {!selecting && (archived || bug.status === 'done') && (
         <button
           className="bug-archive"
           title={action}

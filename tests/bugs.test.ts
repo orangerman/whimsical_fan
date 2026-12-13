@@ -284,6 +284,51 @@ test('A repair branch follows the current claim through progress and completion,
   assert.deepEqual(blocked.history.slice(0, done.history.length), done.history)
 })
 
+test('Main-thread notices are scoped, deduplicated and separate from the repair queue', async (t) => {
+  const { url, headers, call, post } = await fixture(t)
+  async function complete(title: string) {
+    const bug = await (await post({ report: { title } })).json()
+    const worker = { board: 1, id: bug.id, session: 'dev' }
+    const claim = call('claim_bug', { ...worker, version: bug.version })
+    const done = call('update_bug', {
+      ...worker, version: claim.version, status: 'done', message: '修复', passed: true, tests: 'OK',
+    })
+    return { id: done.id, version: done.version }
+  }
+  const send = (path: string, input: object) =>
+    fetch(url + '/boards' + path, { method: 'POST', headers, body: JSON.stringify(input) })
+  const notify = (action: string, bugs: object[]) => send('/1/notices', { action, bugs })
+  const first = await complete('first')
+  const second = await complete('second')
+  const pending = await (await post({ report: { title: 'pending' } })).json()
+  const other = await (await send('', { name: 'other' })).json()
+  const listener = { session: 'main', board: 1, notices: true }
+  const before = call('get_bug', first)
+  assert.equal((await notify('other', [first])).status, 400)
+  assert.equal((await notify('merge', [])).status, 400)
+  assert.equal((await notify('merge', [first, first])).status, 400)
+  assert.equal((await notify('merge', [first, { id: pending.id, version: pending.version }])).status, 409)
+  assert.equal((await notify('merge', [{ ...first, version: 1 }])).status, 409)
+  assert.equal((await send('/' + other.id + '/notices', { action: 'merge', bugs: [first] })).status, 409)
+  assert.equal((await notify('merge', [second, first])).status, 204)
+  assert.equal((await notify('merge', [first, second])).status, 204)
+  assert.equal((await notify('deploy', [second])).status, 204)
+  assert.equal((await call('wait_for_bug', { board: 1, session: 'legacy' })).bug.id, pending.id)
+  const { notice } = await call('wait_for_bug', listener)
+  assert.equal(notice.message, '#1、#2 可以合并了')
+  assert.deepEqual(notice.bugs, [first, second])
+  assert.throws(() => call('ack_bug_notice', { board: other.id, id: notice.id }))
+  assert.deepEqual((await call('wait_for_bug', listener)).notice, notice)
+  const ack = { board: 1, id: notice.id }
+  assert.ok(call('ack_bug_notice', ack).acknowledged)
+  assert.throws(() => call('ack_bug_notice', ack))
+  const next = await call('wait_for_bug', listener)
+  assert.equal(next.notice.message, '#2 可以部署了')
+  call('ack_bug_notice', { board: 1, id: next.notice.id })
+  assert.equal((await call('wait_for_bug', listener)).bug.id, pending.id)
+  assert.deepEqual(call('get_bug', first), before)
+})
+
 test('Archiving is atomic, board-scoped and reversible without losing repairs or attachments', async (t) => {
   const { url, headers, call, list } = await fixture(t)
   const boards = url + '/boards'
