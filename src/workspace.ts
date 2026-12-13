@@ -9,7 +9,7 @@ type BoardDocument = { scene: Scene; mode: Mode; slides: string[] }
 type Folder = FileSystemDirectoryHandle | { name: string; remote: true }
 type BoardAction = { kind: 'create' | 'copy'; name: string } | { kind: 'delete'; name: string; folder: string }
 export type BoardRequest = BoardAction & {
-  subject: '画板' | 'Bug 看板' | '问题'
+  subject: '画板' | '问题看板' | '问题'
   finish: (value?: string) => void
 }
 export type BugBoardInfo = { id: number; name: string }
@@ -266,7 +266,7 @@ class Workspace {
 
   createBugBoard() {
     return this.run(async () => {
-      const name = await this.ask({ kind: 'create', name: '' }, 'Bug 看板')
+      const name = await this.ask({ kind: 'create', name: '' }, '问题看板')
       if (!name) return
       const result = await remote.request([this.folder!.name, 'bugs', 'boards'], {
         method: 'POST',
@@ -295,12 +295,12 @@ class Workspace {
   removeBugBoard(item: BugBoardInfo) {
     return this.run(async () => {
       const folder = this.folder!.name
-      const answer = await this.ask({ kind: 'delete', name: item.name, folder }, 'Bug 看板')
+      const answer = await this.ask({ kind: 'delete', name: item.name, folder }, '问题看板')
       if (answer === undefined) return
       await remote.request([folder, 'bugs', 'boards', String(item.id)], { method: 'DELETE' })
       this.bugBoards = this.bugBoards.filter(other => other.id !== item.id)
       if (this.bugBoard?.id === item.id) this.showBugs(this.bugBoards[0])
-      b.toast('已删除 Bug 看板「' + item.name + '」')
+      b.toast('已删除问题看板「' + item.name + '」')
     })
   }
 
