@@ -125,6 +125,8 @@ export const commitEditor = () => {
   const el = document.querySelector<HTMLDivElement>('.edit-field')
   if (board.edit && el) finishEdit(el, board.edit)
 }
+export const isSaveShortcut = (e: KeyboardEvent) => (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's'
+
 export function Editor({ edit, item: i }: { edit: Edit; item: Item }) {
   const ref = useRef<HTMLDivElement>(null)
   const b = editTarget(i, edit)
@@ -133,10 +135,23 @@ export function Editor({ edit, item: i }: { edit: Edit; item: Item }) {
   const format = edit.cell ? { ...shown, ...i.formats?.[edit.cell.join(',')] } : shown
   useLayoutEffect(() => {
     const el = ref.current!
-    if (edit.initial !== undefined) el.textContent = edit.initial
-    else if (edit.cell && i.cellHtml?.[edit.cell.join(',')]) el.innerHTML = clean(i.cellHtml[edit.cell.join(',')])
+    if (edit.cell && i.cellHtml?.[edit.cell.join(',')]) el.innerHTML = clean(i.cellHtml[edit.cell.join(',')])
     else if (!simple && i.html) el.innerHTML = clean(i.html)
     else el.textContent = plainText(i, edit)
+    // Browsers can leave a placeholder line break after the last character is deleted.
+    const content = () => el.innerHTML.replace(/^<br>$/, '')
+    const original = content()
+    function trackInput() {
+      const dirty = content() !== original
+      if (dirty === !!edit.dirty) return
+      edit.dirty = dirty
+      board.render()
+    }
+    if (edit.initial !== undefined) {
+      el.textContent = edit.initial
+      trackInput()
+    }
+    el.addEventListener('input', trackInput)
     el.focus({ preventScroll: true })
     const range = document.createRange()
     range.selectNodeContents(el)
@@ -144,6 +159,7 @@ export function Editor({ edit, item: i }: { edit: Edit; item: Item }) {
     const sel = getSelection()!
     sel.removeAllRanges()
     sel.addRange(range)
+    return () => el.removeEventListener('input', trackInput)
   }, [edit])
   const row = edit.cell?.[0] || 0,
     col = edit.cell?.[1] || 0
@@ -182,6 +198,7 @@ export function Editor({ edit, item: i }: { edit: Edit; item: Item }) {
           document.execCommand('insertText', false, e.clipboardData.getData('text/plain'))
         }}
         onKeyDown={(e) => {
+          if (isSaveShortcut(e.nativeEvent)) return
           e.stopPropagation()
           if (e.nativeEvent.isComposing || e.keyCode === 229) return
           const cmd = e.ctrlKey || e.metaKey

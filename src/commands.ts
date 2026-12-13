@@ -1,7 +1,7 @@
 import { board as b } from './board.ts'
 import { workspace } from './workspace.ts'
 import { cardKeys, keys, wireKeys, isShape, kinds, tools, title, type Kind, type Tool } from './catalog.ts'
-import { commitEditor } from './editor.tsx'
+import { commitEditor, isSaveShortcut } from './editor.tsx'
 import { cancelDrag, clearGhost, cursor, held, overlay } from './gesture.ts'
 import { asMind, mermaid, outlineText, toMermaid } from './convert.ts'
 import { layoutMind } from './model.ts'
@@ -272,8 +272,9 @@ let previousKey = '',
   previousTime = 0
 function keydown(e: KeyboardEvent) {
   if (workspace.bugBoard) return
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && workspace.folder) {
+  if (isSaveShortcut(e) && workspace.folder) {
     e.preventDefault()
+    if (e.isComposing || e.keyCode === 229) return
     commitEditor()
     if (workspace.active && !e.shiftKey) void workspace.save()
     else void workspace.create(true)
