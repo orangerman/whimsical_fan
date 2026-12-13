@@ -20,6 +20,7 @@ export type BugBoardInfo = { id: number; name: string }
 export type BoardStatus = (typeof boardStatuses)[number]
 export type BugSort = 'newest' | 'oldest' | 'priority'
 export type BugFields = { preview: boolean; branch: boolean; reporter: boolean; time: boolean; tint: boolean }
+export type BugAreaScroll = { left: number; top: number; columns: Partial<Record<BoardStatus, number>> }
 export type BugBoardView = {
   view: 'board' | 'list' | 'archived'
   query: string
@@ -30,13 +31,14 @@ export type BugBoardView = {
   columns: BoardStatus[]
   collapsed: Status[]
   normalFolds: Status[]
-  filteredFolds: Status[]
+  filteredFolds?: Status[]
   limits: Partial<Record<Status, number>>
   selected?: number
   autoPick: boolean
   expanded: boolean
+  beforeFilter?: Pick<BugBoardView, 'view' | 'limits' | 'selected' | 'autoPick'> & { area: BugAreaScroll }
   scroll: {
-    area?: { left: number; top: number; columns: number[] }
+    area?: BugAreaScroll & { view: BugBoardView['view'] }
     detail?: { id: number; top: number }
   }
 }

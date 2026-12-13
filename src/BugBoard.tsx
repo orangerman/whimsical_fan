@@ -41,7 +41,14 @@ import { defaultPriority, type ReplyDraft } from './bugDrafts.ts'
 import { BugStatus, BugTools, Card, Person, Popover, Priority, PrioritySelect, labels } from './BugViews.tsx'
 import { BugBoardRename } from './Chrome.tsx'
 import { board as canvas } from './board.ts'
-import { workspace, type BoardStatus, type BugBoardInfo, type BugBoardView, type BugFields } from './workspace.ts'
+import {
+  workspace,
+  type BoardStatus,
+  type BugAreaScroll,
+  type BugBoardInfo,
+  type BugBoardView,
+  type BugFields,
+} from './workspace.ts'
 import { MissingBugResource, remote } from './remote.ts'
 import { CodeText } from './code.tsx'
 import type { Bug, Report, Summary, Status } from './bugs.ts'
@@ -573,6 +580,23 @@ function FollowUp({ bug, drafts, busy, save }: {
   )
 }
 
+function readAreaScroll(area: HTMLElement): BugAreaScroll {
+  const columns: BugAreaScroll['columns'] = {}
+  for (const status of boardStatuses) {
+    const rows = area.querySelector(`.bug-columns .${status} .bug-rows`)
+    if (rows) columns[status] = rows.scrollTop
+  }
+  return { left: area.scrollLeft, top: area.scrollTop, columns }
+}
+
+function restoreAreaScroll(area: HTMLElement, position: BugAreaScroll) {
+  area.scrollTo(position.left, position.top)
+  for (const status of boardStatuses) {
+    const rows = area.querySelector(`.bug-columns .${status} .bug-rows`)
+    if (rows) rows.scrollTop = position.columns[status] ?? 0
+  }
+}
+
 // Animate between the final column positions so resizing never steps through
 // the intermediate two-, three- and four-column layouts.
 function animateColumns(area: HTMLElement, update: () => void) {
@@ -620,8 +644,9 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const [detail, setDetail] = useState<Bug>()
   const [editing, edit] = useState<'create' | 'edit'>()
   const [normalFolds, setNormalFolds] = useState<Status[]>(saved?.normalFolds ?? [])
-  const [filteredFolds, setFilteredFolds] = useState<Status[]>(saved?.filteredFolds ?? [])
-  const [limits, setLimits] = useState<Partial<Record<Status, number>>>(saved?.limits ?? {})
+  const [filteredFolds, setFilteredFolds] = useState(saved?.filteredFolds)
+  const [beforeFilter, setBeforeFilter] = useState(saved?.beforeFilter)
+  const [limits, setLimits] = useState<BugBoardView['limits']>(saved?.limits ?? {})
   const [expanded, expand] = useState(saved?.expanded ?? false)
   const [leaving, setLeaving] = useState<LeavingDetail>()
   const [view, setView] = useState<BugBoardView['view']>(saved?.view ?? defaultView)
@@ -651,8 +676,6 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const bugs = data?.bugs ?? []
   const term = bugSearchTerm(query)
   const filtering = !!(term || priority || reporter)
-  const folded = !list ? collapsed : filtering ? filteredFolds : normalFolds
-  const fold = !list ? setCollapsed : filtering ? setFilteredFolds : setNormalFolds
   const searching = !!term && term !== data?.term
   function matchesFilters(bug: Summary | Bug) {
     if (priority && priority !== bug.priority) return false
@@ -665,6 +688,12 @@ export default function BugBoard({ project, board }: { project: string; board: B
   if (sort === 'priority') shown.sort((a, b) => a.priority.localeCompare(b.priority))
   const states: readonly Status[] = archived ? ['archived'] : list ? inboxOrder : columns
   const groups = states.map(status => ({ status, items: shown.filter(b => b.status === status) }))
+  // Only override the user's folds for matching groups, until they toggle one in this search.
+  const originalFolds = list ? normalFolds : collapsed
+  const folded = filtering
+    ? filteredFolds ?? originalFolds.filter(status => !shown.some(bug => bug.status === status))
+    : originalFolds
+  const fold = filtering ? setFilteredFolds : list ? setNormalFolds : setCollapsed
   const ordered = groups.flatMap(group => folded.includes(group.status) ? [] : group.items)
   const auto = view === 'list' && wide && autoPick && !searching
   const active = ordered.find(b => b.id === selected) ?? (auto ? ordered[0] : undefined)
@@ -684,10 +713,10 @@ export default function BugBoard({ project, board }: { project: string; board: B
   useLayoutEffect(() => {
     state.view = {
       view, query, priority, reporter, sort, fields: visible, columns, collapsed, normalFolds, filteredFolds,
-      limits, selected, autoPick, expanded, scroll: scroll.current,
+      limits, selected, autoPick, expanded, beforeFilter, scroll: scroll.current,
     }
   }, [state, view, query, priority, reporter, sort, visible, columns, collapsed,
-    normalFolds, filteredFolds, limits, selected, autoPick, expanded])
+    normalFolds, filteredFolds, limits, selected, autoPick, expanded, beforeFilter])
 
   useEffect(() => {
     // Keep the inbox on this issue while background polling changes the queue order.
@@ -753,6 +782,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const area = useRef<HTMLDivElement>(null)
   const detailPanel = useRef<HTMLDivElement>(null)
   const [focusTarget, requestFocus] = useState<number | 'detail'>()
+  const pendingSearchKey = useRef<'Enter' | 'ArrowDown'>(null)
   const activeGroup = groups.find((group) => group.status === active?.status)
   const activePosition = activeGroup?.items.findIndex(b => b.id === active?.id) ?? -1
   const hiddenSelection = !list && active && activePosition >= (limits[active.status] ?? pageSize)
@@ -775,28 +805,37 @@ export default function BugBoard({ project, board }: { project: string; board: B
     if (focusTarget !== undefined) requestFocus(undefined)
   }, [list, active?.id, focusTarget])
 
+  // Wait for full-text matches before picking the first card in the current column order.
+  const firstMatch = filtering && !searching ? ordered[0]?.id : undefined
+  useLayoutEffect(() => {
+    if (firstMatch && (!active || active.id === firstMatch)) {
+      area.current?.querySelector('.bug-card')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }, [firstMatch, view, term, priority, reporter, wide])
+  // Apply a key pressed during the request after the inbox has selected its default result.
+  useEffect(() => {
+    const key = pendingSearchKey.current
+    if (searching || !key) return
+    pendingSearchKey.current = null
+    if (root.current?.querySelector('input[type=search]:focus')) activateSearchResult(key, open)
+  }, [searching])
+
   // Wait for each pane's content before restoring. Polls must not reset the user's scroll.
   const loaded = !!data
   useLayoutEffect(() => {
     const container = area.current
     if (!loaded || !container) return
-    const columns = () => Array.from(container.querySelectorAll('.bug-columns .bug-rows'))
     const position = scroll.current
-    if (position.area) {
-      const { left, top, columns: offsets } = position.area
-      container.scrollTo(left, top)
-      columns().forEach((column, index) => {
-        column.scrollTop = offsets[index] ?? 0
-      })
-    }
+    if (position.area?.view === view) restoreAreaScroll(container, position.area)
     return () => {
-      position.area = {
-        left: container.scrollLeft,
-        top: container.scrollTop,
-        columns: columns().map(column => column.scrollTop),
-      }
+      position.area = { view, ...readAreaScroll(container) }
     }
-  }, [loaded])
+  }, [loaded, view])
+  useLayoutEffect(() => {
+    if (!loaded || filtering || !beforeFilter) return
+    if (beforeFilter.view === view) restoreAreaScroll(area.current!, beforeFilter.area)
+    setBeforeFilter(undefined)
+  }, [loaded, filtering, beforeFilter, view])
   const detailId = active && current?.id
   useLayoutEffect(() => {
     const panel = detailPanel.current
@@ -840,6 +879,8 @@ export default function BugBoard({ project, board }: { project: string; board: B
   }
   function switchView(next: BugBoardView['view']) {
     if (busy || view === next) return
+    pendingSearchKey.current = null
+    setFilteredFolds(undefined)
     if (archived || next === 'archived') {
       setData(undefined)
       setDetail(undefined)
@@ -848,12 +889,9 @@ export default function BugBoard({ project, board }: { project: string; board: B
     } else {
       const keep = !autoPick && active
       select(keep ? keep.id : undefined)
-      if (keep) {
-        if (next === 'board') setCollapsed(collapsed.filter(s => s !== keep.status))
-        else {
-          const update = filtering ? setFilteredFolds : setNormalFolds
-          update(items => items.filter(s => s !== keep.status))
-        }
+      if (keep && !filtering) {
+        const update = next === 'board' ? setCollapsed : setNormalFolds
+        update(items => items.filter(s => s !== keep.status))
       }
     }
     setAutoPick(next === 'list' && (archived || !active || autoPick))
@@ -870,12 +908,24 @@ export default function BugBoard({ project, board }: { project: string; board: B
     }
   }
   function filter(nextPriority: string, nextReporter: string, nextQuery: string) {
+    pendingSearchKey.current = null
+    const nextFiltering = !!(nextPriority || nextReporter || bugSearchTerm(nextQuery))
+    if (nextFiltering) {
+      // Capture the original rows before filtering removes cards or clamps their scroll offsets.
+      if (!filtering) setBeforeFilter({ view, limits, selected, autoPick, area: readAreaScroll(area.current!) })
+      setLimits({})
+      select(undefined)
+      setAutoPick(view === 'list')
+    } else if (filtering) {
+      const previous = beforeFilter?.view === view ? beforeFilter : undefined
+      setLimits(beforeFilter?.limits ?? {})
+      select(previous?.selected)
+      setAutoPick(previous?.autoPick ?? (view === 'list'))
+    }
     setPriority(nextPriority)
     setReporter(nextReporter)
     search(nextQuery)
-    setFilteredFolds([])
-    setLimits({})
-    if (view === 'list' && !active) setAutoPick(true)
+    setFilteredFolds(undefined)
     expand(false)
   }
   function create() {
@@ -884,7 +934,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
     edit('create')
   }
   function quickAdd() {
-    setCollapsed(items => items.filter(s => s !== 'pending'))
+    fold(folded.filter(s => s !== 'pending'))
     if (!submission) drafts.update({ submission: Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-') })
   }
   function moveColumn(target: Status) {
@@ -905,19 +955,26 @@ export default function BugBoard({ project, board }: { project: string; board: B
     unfold(next)
     open(next.id)
   }
+  function activateSearchResult(key: 'Enter' | 'ArrowDown', changeDetail: (id?: number) => void) {
+    const result = active ?? ordered[0]
+    if (!result || busy || editing) return
+    if (key === 'ArrowDown') {
+      if (active) changeDetail()
+      else requestFocus(result.id)
+      return
+    }
+    if (!active) changeDetail(result.id)
+    requestFocus('detail')
+  }
   function handleKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (editing || busy || composing(event)) return
     if (event.altKey || event.metaKey || event.ctrlKey || event.shiftKey) return
     const { key, target } = event
     if (target instanceof HTMLInputElement) {
-      if (target.type !== 'search' || !ordered.length || (key !== 'Enter' && key !== 'ArrowDown')) return
+      if (target.type !== 'search' || (key !== 'Enter' && key !== 'ArrowDown')) return
       event.preventDefault()
-      if (key === 'ArrowDown' && active) return toggleDetail()
-      const result = active ?? ordered[0]
-      unfold(result)
-      if (key === 'ArrowDown') return requestFocus(result.id)
-      if (!active) toggleDetail(result.id)
-      requestFocus('detail')
+      if (searching) pendingSearchKey.current = key
+      else activateSearchResult(key, toggleDetail)
       return
     }
     if (target instanceof Element && target.closest('select, textarea')) return
@@ -1094,7 +1151,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
         filter={filter} reporters={[...new Set(bugs.map(bug => bug.reporter))]}
         sort={sort} setSort={setSort} fields={visible} setFields={changeFields} searching={searching}
         count={shown.length} create={create} busy={busy}
-        resetColumns={() => { setColumns([...boardStatuses]); setCollapsed([]) }}
+        resetColumns={() => { setColumns([...boardStatuses]); fold([]) }}
       />
       <div className={'bug-body ' + (list ? 'inbox' : 'kanban') + (active ? ' picked' : '')}>
         <div ref={area} className="bug-area" inert={!!active && (expanded || !wide)}>

@@ -90,7 +90,7 @@ export function statusHistory({ history, status }: Pick<Bug, 'history' | 'status
 
 export function bugSearchTerm(query: string) {
   const term = query.trim().toLowerCase()
-  return /^#\d+$/.test(term) ? 'bug-' + term.slice(1) : term.replace(/^#/, '')
+  return term === '#' ? '' : term
 }
 
 type SearchableBug = Pick<Bug, 'id' | 'title' | 'reporter' | 'endpoint'> &
@@ -98,6 +98,8 @@ type SearchableBug = Pick<Bug, 'id' | 'title' | 'reporter' | 'endpoint'> &
 
 export function matchesBug(bug: SearchableBug, term: string) {
   if (!term) return true
+  if (/^#\d+$/.test(term)) return bug.id === Number(term.slice(1))
+  const needle = term.replace(/^#/, '')
   const summary = [`BUG-${bug.id}`, bug.title, bug.reporter, bug.endpoint].join(' ')
-  return [summary, bug.description, bug.request].some((field) => field?.toLowerCase().includes(term))
+  return [summary, bug.description, bug.request].some((field) => field?.toLowerCase().includes(needle))
 }
