@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { board as b, type CardDraft } from './board.ts'
 import { workspace, boardLabel, extension, type BugBoardInfo } from './workspace.ts'
@@ -309,44 +309,65 @@ export function Toolbar() {
     </div>
   )
 }
-function RenameInput({ name, label, maxLength, onFinish }: {
-  name: string
-  label: string
-  maxLength?: number
-  onFinish: (value: string) => void
-}) {
+function RenameInput({ cancel, ...props }: React.ComponentProps<'input'> & { cancel: () => void }) {
   return (
     <input
       autoFocus
       className="rename"
-      aria-label={label}
-      defaultValue={name}
-      maxLength={maxLength}
-      onFocus={event => event.target.select()}
-      onBlur={event => onFinish(event.target.value.trim())}
+      onFocus={event => {
+        if (event.target.value === event.target.defaultValue) event.target.select()
+      }}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing || event.keyCode === 229) return
-        if (event.key === 'Escape') event.currentTarget.value = ''
-        if (event.key === 'Enter' || event.key === 'Escape') {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          cancel()
+        } else if (event.key === 'Enter') {
           event.preventDefault()
           event.currentTarget.blur()
         }
       }}
+      {...props}
     />
   )
 }
 
 export function BugBoardRename({ board, close }: { board: BugBoardInfo; close: () => void }) {
+  const input = useRef<HTMLInputElement>(null)
+  const [error, setError] = useState('')
+  const errorId = useId()
+
+  async function submit() {
+    if (workspace.pending || !input.current) return
+    const name = input.current.value.trim()
+    if (name === board.name) return close()
+    try {
+      await workspace.renameBugBoard(board, name)
+      close()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '重命名失败，请重试')
+      input.current?.focus()
+    }
+  }
+
   return (
-    <RenameInput
-      name={board.name}
-      label="问题看板名称"
-      maxLength={80}
-      onFinish={name => {
-        close()
-        if (name && name !== board.name) void workspace.renameBugBoard(board, name)
-      }}
-    />
+    <div className="bug-board-rename" onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) void submit()
+    }}>
+      <RenameInput
+        ref={input}
+        defaultValue={board.name}
+        aria-label="问题看板名称"
+        aria-invalid={!!error}
+        aria-describedby={error ? errorId : undefined}
+        maxLength={80}
+        disabled={workspace.pending}
+        onChange={() => setError('')}
+        cancel={close}
+      />
+      <Btn label="取消重命名" icon="close" size={16} disabled={workspace.pending} onClick={close} />
+      {error && <span className="failed" id={errorId} role="alert">{error}</span>}
+    </div>
   )
 }
 
@@ -399,7 +420,12 @@ export function Header() {
         <Glyph name="board" size={18} />
       </button>
       {rename ? (
-        <RenameInput name={b.scene.name} label="画板名称" onFinish={renameBoard} />
+        <RenameInput
+          defaultValue={b.scene.name}
+          aria-label="画板名称"
+          cancel={() => set(false)}
+          onBlur={event => renameBoard(event.target.value.trim())}
+        />
       ) : (
         <button
           className="board-name"
@@ -565,7 +591,7 @@ export function Sidebar() {
               })}
               {!workspace.files.length && <p>点击上方的 ＋ 新建画板。</p>}
             </div>
-            {'remote' in folder && <BugBoardFiles />}
+            {'remote' in folder && <BugBoardFiles key={folder.name} />}
           </>
         )}
       </fieldset>

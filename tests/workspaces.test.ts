@@ -82,13 +82,15 @@ test('Concurrent filename syncs keep both boards when the titles match', async t
   assert.equal(await readFile(join(folder, files[other]), 'utf8'), docs[other])
 })
 
-test('Renaming a saved board updates its file, sidebar and recent board without overwriting another board', async t => {
-  const { root, key, origin } = await fixture(t)
+function mockBrowser(t: import('node:test').TestContext, origin: string) {
   const request = globalThis.fetch
   t.mock.method(globalThis, 'fetch', (path: string, init: RequestInit) => request(origin + path, init))
   const storage = new Map<string, string>()
+  const location = new URL(origin)
   const browser = {
-    location: new URL(origin),
+    location,
+    history: { replaceState(_state: unknown, _title: string, url: URL) { location.href = url.href } },
+    matchMedia: () => ({ matches: false }),
     localStorage: { setItem: storage.set.bind(storage), getItem: storage.get.bind(storage) },
   }
   for (const [name, value] of Object.entries(browser)) {
@@ -99,6 +101,12 @@ test('Renaming a saved board updates its file, sidebar and recent board without 
       else Reflect.deleteProperty(globalThis, name)
     })
   }
+  return storage
+}
+
+test('Renaming a saved board updates its file, sidebar and recent board without overwriting another board', async t => {
+  const { root, key, origin } = await fixture(t)
+  const storage = mockBrowser(t, origin)
   const toast = t.mock.method(board, 'toast', () => {})
   const folder = join(root, '甲')
   await mkdir(folder)
@@ -143,4 +151,53 @@ test('Renaming a saved board updates its file, sidebar and recent board without 
   await workspace.open(name)
   await workspace.open('旧标题.board.json')
   assert.equal(board.items.length, 1)
+})
+
+test('Project and bug board name failures allow correction before leaving the current view', async t => {
+  const { root, key, origin } = await fixture(t)
+  const storage = mockBrowser(t, origin)
+  const toast = t.mock.method(board, 'toast', () => {})
+  await mkdir(join(root, '原项目'))
+  await workspace.connect(key)
+  await workspace.openServer('原项目')
+  workspace.showBugs(workspace.bugBoards[0])
+
+  const creatingProject = workspace.openServer()
+  const project = workspace.request!
+  assert.equal(project.kind, 'create')
+  assert.equal(project.subject, '项目')
+  await assert.rejects(project.submit(''), /请输入项目名称/)
+  await assert.rejects(project.submit('设计验收/移动端'), /项目名称不能包含「\/」/)
+  await assert.rejects(project.submit('.隐藏'), /不能以「\.」开头/)
+  await assert.rejects(project.submit('测'.repeat(81)), /240 字节/)
+  await assert.rejects(project.submit('原项目'), /项目名称已存在/)
+  assert.equal(workspace.request, project)
+  assert.equal(workspace.folder?.name, '原项目')
+  assert.equal(workspace.bugBoard?.name, '默认看板')
+  assert.equal(storage.get('board.lastFolder'), '原项目')
+  await project.submit('设计验收')
+  project.finish('设计验收')
+  await creatingProject
+  assert.equal(workspace.folder?.name, '设计验收')
+
+  const creatingBoard = workspace.createBugBoard()
+  const request = workspace.request!
+  assert.equal(request.kind, 'create')
+  assert.equal(request.subject, '问题看板')
+  await assert.rejects(request.submit('默认看板'), /看板名称已存在/)
+  assert.equal(workspace.request, request)
+  assert.equal(workspace.bugBoards.length, 1)
+  await request.submit('移动端')
+  request.finish('移动端')
+  await creatingBoard
+  const current = workspace.bugBoard!
+  assert.equal(current.name, '移动端')
+  await assert.rejects(workspace.renameBugBoard(current, ''), /请输入问题看板名称/)
+  await assert.rejects(workspace.renameBugBoard(current, '默认看板'), /看板名称已存在/)
+  assert.equal(workspace.bugBoard, current)
+  assert.equal(workspace.pending, false)
+  await workspace.renameBugBoard(current, '设计/移动端')
+  assert.equal(workspace.bugBoard?.name, '设计/移动端')
+  assert.deepEqual(workspace.bugBoards.map(item => item.name), ['默认看板', '设计/移动端'])
+  assert.equal(toast.mock.callCount(), 0)
 })

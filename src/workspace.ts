@@ -11,10 +11,10 @@ export const extension = '.board.json'
 type BoardDocument = { scene: Scene; mode: Mode; slides: string[] }
 type Folder = FileSystemDirectoryHandle | { name: string; remote: true }
 type BoardAction =
-  | { kind: 'create' | 'copy'; name: string; submit?: (name: string) => Promise<void> }
+  | { kind: 'create' | 'copy'; name: string; submit: (name: string) => Promise<void> }
   | { kind: 'delete'; name: string; folder: string }
 export type BoardRequest = BoardAction & {
-  subject: '画板' | '问题看板' | '问题'
+  subject: '项目' | '画板' | '问题看板' | '问题'
   finish: (value?: string) => void
 }
 export type BugBoardInfo = { id: number; name: string }
@@ -100,16 +100,19 @@ const byName = new Intl.Collator(undefined, { numeric: true }).compare
 const byFilename = (a: BoardEntry, b: BoardEntry) => byName(a.name, b.name)
 const lastFileKey = (folder: string) => 'board.lastFile.' + folder
 
-function boardFilename(name: string, server: boolean) {
-  if (!name) throw Error('请输入画板文件名')
+function storageName(name: string, subject: '项目' | '画板', server = true) {
+  const project = subject === '项目'
+  const label = project ? '项目名称' : '文件名'
+  if (!name) throw Error(project ? '请输入项目名称' : '请输入画板文件名')
   const invalid = name.match(/[\\/:*?"<>|]/)
-  if (invalid) throw Error('文件名不能包含「' + invalid[0] + '」')
-  if (name === '.' || name === '..') throw Error('文件名不能是「.」或「..」')
-  const filename = name + extension
+  if (invalid) throw Error(label + '不能包含「' + invalid[0] + '」')
+  if (name === '.' || name === '..') throw Error(label + '不能是「.」或「..」')
+  const filename = project ? name : name + extension
   if (server) {
-    if (name.startsWith('.')) throw Error('文件名不能以「.」开头')
-    if (/[\x00-\x1f]/.test(name)) throw Error('文件名不能包含控制字符')
-    if (new TextEncoder().encode(filename).length > 240) throw Error('文件名过长，含扩展名最多 240 字节')
+    if (name.startsWith('.')) throw Error(label + '不能以「.」开头')
+    if (/[\x00-\x1f]/.test(name)) throw Error(label + '不能包含控制字符')
+    if (new TextEncoder().encode(filename).length > 240)
+      throw Error(project ? '项目名称过长，最多 240 字节' : '文件名过长，含扩展名最多 240 字节')
   }
   return filename
 }
@@ -202,7 +205,7 @@ class Workspace {
   private async renameFile(file: BoardFile, title: string) {
     const { handle } = file
     if (!('folder' in handle) || handle.name === title + extension) return
-    const name = boardFilename(title, true)
+    const name = storageName(title, '画板')
     await remote.request([handle.folder, handle.name], {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -280,7 +283,7 @@ class Workspace {
     b.render()
   }
 
-  private async run(action: () => Promise<void>) {
+  private async run(action: () => Promise<void>, errors: 'toast' | 'throw' = 'toast') {
     if (this.pending) return
     this.pending = true
     b.render()
@@ -288,6 +291,7 @@ class Workspace {
       this.checkReady()
       await action()
     } catch (error) {
+      if (errors === 'throw') throw error
       const reason = error instanceof Error ? error.message : '无法打开画板'
       if (this.opening) {
         const name = this.active ? boardLabel(this.active.handle.name, b.scene.name).label : b.scene.name
@@ -358,10 +362,16 @@ class Workspace {
   openServer(name?: string) {
     return this.run(async () => {
       if (!name) {
-        name = prompt('新建项目')?.trim()
+        name = await this.ask({
+          kind: 'create',
+          name: '',
+          submit: async value => {
+            const project = storageName(value, '项目')
+            await remote.request([project], { method: 'POST' })
+            this.folders = [...(this.folders || []), project].sort(byName)
+          },
+        }, '项目')
         if (!name) return
-        await remote.request([name], { method: 'POST' })
-        this.folders = [...(this.folders || []), name].sort(byName)
       }
       await this.switchFolder({ name, remote: true })
     })
@@ -465,21 +475,26 @@ class Workspace {
 
   createBugBoard() {
     return this.run(async () => {
-      const name = await this.ask({ kind: 'create', name: '' }, '问题看板')
-      if (!name) return
-      const result = await remote.request([this.folder!.name, 'bugs', 'boards'], {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name }),
-      })
-      const created = await result.json()
-      this.bugBoards = [...this.bugBoards, created]
-      this.showBugs(created)
+      await this.ask({
+        kind: 'create',
+        name: '',
+        submit: async name => {
+          const result = await remote.request([this.folder!.name, 'bugs', 'boards'], {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name }),
+          })
+          const created = await result.json()
+          this.bugBoards = [...this.bugBoards, created]
+          this.showBugs(created)
+        },
+      }, '问题看板')
     })
   }
 
   renameBugBoard(item: BugBoardInfo, name: string) {
     return this.run(async () => {
+      if (!name) throw Error('请输入问题看板名称')
       const result = await remote.request([this.folder!.name, 'bugs', 'boards', String(item.id)], {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
@@ -488,7 +503,7 @@ class Workspace {
       const renamed: BugBoardInfo = await result.json()
       this.bugBoards = this.bugBoards.map(other => other.id === item.id ? renamed : other)
       if (this.bugBoard?.id === item.id) this.bugBoard = renamed
-    })
+    }, 'throw')
   }
 
   removeBugBoard(item: BugBoardInfo) {
@@ -605,7 +620,7 @@ class Workspace {
 
   private async createFile(name: string, copy: boolean) {
     const folder = this.folder!
-    const filename = boardFilename(name, 'remote' in folder)
+    const filename = storageName(name, '画板', 'remote' in folder)
     if (copy) await this.writing?.catch(() => {})
     else await this.flush()
     const files = await list(folder, this.files)

@@ -25,7 +25,7 @@ export const remote = {
       if (response.status === 400) throw Error('请检查字段长度和附件格式')
       if (response.status === 404) throw new MissingBugResource('项目、看板或问题不存在，请刷新侧栏')
     }
-    if (response.status === 409) throw Error('名称已存在')
+    if (response.status === 409) throw Error(parts.length === 1 ? '项目名称已存在' : '名称已存在')
     if (response.status === 412) throw Error('画板标题已更改，请重新打开画板')
     if (response.status === 413) throw Error('画板文件超过 64 MB')
     if (response.status === 404) throw Error('工作区或画板不存在，请刷新列表')
