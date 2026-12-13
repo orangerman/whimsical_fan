@@ -241,7 +241,10 @@ function Editor({
     if (queue.current.length) return
     const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>
     if (!bug && !data.description.trim()) return setError('请填写问题描述')
-    if (bug && !data.title.trim()) return setError('请填写标题')
+    if (!data.title.trim()) {
+      if (bug) return setError('请填写标题')
+      delete data.title
+    }
     const reporter = data.reporter.trim()
     localStorage.setItem('bug.reporter', reporter)
     data.reporter = reporter || '匿名'
@@ -254,19 +257,22 @@ function Editor({
   }
   return (
     <form onSubmit={submit} className="report">
-      {bug && (
-        <label>
-          标题 *
-          <input required autoFocus name="title" maxLength={160} defaultValue={bug.title} />
-        </label>
-      )}
+      <label>
+        {bug ? '标题 *' : '标题（选填）'}
+        <input
+          required={!!bug}
+          name="title"
+          maxLength={160}
+          defaultValue={bug?.title}
+          placeholder={bug ? undefined : '留空时自动使用问题描述生成标题'}
+        />
+      </label>
       {(bug ? fields : (['description'] as const)).map((key) => (
         <label key={key}>
           {descriptions[key]}{!bug && ' *'}
           <textarea
             name={key}
             required={!bug}
-            autoFocus={!bug}
             placeholder={key === 'description' ? '可直接粘贴图片，图片将作为附件上传' : undefined}
             maxLength={16000}
             rows={!bug ? 6 : key === 'description' ? 3 : 2}
@@ -375,7 +381,7 @@ function ReportDialog({ close, children }: { close: () => void; children: React.
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     ref.current!.showModal()
-    ref.current!.querySelector<HTMLElement>('input, textarea')?.focus()
+    ref.current!.querySelector<HTMLElement>('[required]')?.focus()
     function warn(e: BeforeUnloadEvent) {
       e.preventDefault()
     }
