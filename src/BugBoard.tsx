@@ -717,7 +717,12 @@ export default function BugBoard({ project, board }: { project: string; board: B
         >
           <PanelLeft />
         </button>
-        <button title="返回画板" aria-label="返回画板" onClick={() => workspace.showBugs()}>
+        <button
+          title="返回画板"
+          aria-label="返回画板"
+          disabled={workspace.pending}
+          onClick={() => workspace.showBugs()}
+        >
           <ArrowLeft />
         </button>
         <span>Bug 看板　/</span>
