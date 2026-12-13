@@ -231,6 +231,9 @@ kbd {
   transform: translateX(-50%);
   font-size: 14px;
   padding: 10px 14px;
+  max-width: calc(100vw - 32px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .app {
   --header-height: 45px;
@@ -363,8 +366,22 @@ aside {
   border-radius: 14px;
   box-shadow: 0 16px 56px #0004;
 }
-.board-dialog::backdrop {
+.board-dialog::backdrop,
+.board-loading {
   background: rgb(10 16 26 / 45%);
+}
+.board-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
+  display: grid;
+  place-items: center;
+  cursor: progress;
+}
+.board-loading .surface {
+  padding: 14px 20px;
+  max-width: min(380px, calc(100vw - 32px));
+  overflow-wrap: anywhere;
 }
 .board-dialog form {
   display: grid;

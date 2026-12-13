@@ -70,6 +70,14 @@ const byName = new Intl.Collator(undefined, { numeric: true }).compare
 const byFilename = (a: BoardEntry, b: BoardEntry) => byName(a.name, b.name)
 const lastFileKey = (folder: string) => 'board.lastFile.' + folder
 
+export function boardLabel(name: string, title?: string) {
+  const base = name.slice(0, -extension.length) || name
+  const heading = title || base
+  const renamed = heading !== base
+  const label = renamed ? heading + '（' + name + '）' : base
+  return { heading, renamed, label }
+}
+
 async function localTitle(handle: FileSystemFileHandle): Promise<string | undefined> {
   try {
     const file = await handle.getFile()
@@ -100,6 +108,7 @@ class Workspace {
   bugBoard?: BugBoardInfo
   active?: BoardFile
   pending = false
+  opening = ''
   request?: BoardRequest
   error = ''
   private draft = snapshot()
@@ -178,6 +187,12 @@ class Workspace {
     return value
   }
 
+  private beginOpening(name: string) {
+    this.opening = name
+    b.message = ''
+    b.render()
+  }
+
   private async run(action: () => Promise<void>) {
     if (this.pending) return
     this.pending = true
@@ -186,9 +201,14 @@ class Workspace {
       this.checkReady()
       await action()
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === 'AbortError'))
-        b.toast(error instanceof Error ? error.message : '无法打开画板')
+      const reason = error instanceof Error ? error.message : '无法打开画板'
+      if (this.opening) {
+        const name = this.active ? boardLabel(this.active.handle.name, b.scene.name).label : b.scene.name
+        const current = this.bugBoard ? '仍在问题看板「' + this.bugBoard.name + '」' : '仍在编辑「' + name + '」'
+        b.toast(current + '。' + reason)
+      } else if (!(error instanceof DOMException && error.name === 'AbortError')) b.toast(reason)
     } finally {
+      this.opening = ''
       this.pending = false
       b.render()
     }
@@ -395,6 +415,8 @@ class Workspace {
   open(name: string) {
     return this.run(async () => {
       if (this.active?.handle.name === name && this.bugBoard) return this.showBugs()
+      const file = this.files.find(item => item.name === name)
+      this.beginOpening(boardLabel(name, file?.title).label)
       await this.flush()
       await this.openFile(name)
       if (this.bugBoard) this.showBugs()
@@ -423,6 +445,7 @@ class Workspace {
       const folder = this.folder!
       const name = await this.ask({ kind: copy ? 'copy' : 'create', name: copy ? b.scene.name : '未命名' })
       if (!name) return
+      this.beginOpening(name)
       if (/[\\/:*?"<>|]/.test(name) || name === '.' || name === '..') throw Error('文件名无效')
       const filename = name + extension
       if (copy) await this.writing?.catch(() => {})
