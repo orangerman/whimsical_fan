@@ -10,8 +10,8 @@
   --field: #222328;
   --raised: #34343c;
   --line: #333439;
-  --tint: #3b3051;
-  --focus: #ba98ff;
+  --accent: #186baa;
+  --focus: var(--blue);
   --edge: #ffffff10;
   --green: #65da98;
 }
@@ -26,21 +26,13 @@
   --field: #f8f8fa;
   --raised: #f1f1f4;
   --line: #ebebed;
-  --tint: #f3eefe;
-  --focus: #7543d6;
   --edge: #15152216;
   --green: #158448;
-  --blue: #2265b3;
-}
-.bug-workspace .board-file.chosen {
-  background: var(--tint);
-  color: var(--focus);
 }
 .bug-workspace .board-file:not(:hover, :focus-within, .chosen) button:last-child {
   opacity: 0;
 }
 .bugs {
-  --accent: #7945d9;
   --menu-shadow: 0 5px 18px #19152619, 0 1px 5px #19152610;
   height: 100%;
   min-width: 0;
@@ -142,6 +134,7 @@
 .bug-project img {
   width: 22px;
   height: 22px;
+  filter: grayscale(1);
 }
 .bug-project i {
   color: var(--muted);
@@ -252,19 +245,12 @@
   height: 40px;
   transform: rotate(-23deg);
   position: relative;
-  color: #dcc9ff;
 }
 .bug-mark svg {
   width: 39px;
   height: 39px;
   stroke-width: 1.65;
-  fill: #603ca4;
-}
-.light .bug-mark {
-  color: #30243f;
-}
-.light .bug-mark svg {
-  fill: #c3a3ff;
+  fill: var(--border);
 }
 .bug-mark:before,
 .bug-mark:after {
@@ -522,10 +508,6 @@
   font-weight: 600;
   line-height: 1;
   padding-bottom: 1px;
-}
-.avatar-0 {
-  background: #e9defd;
-  color: #734a9d;
 }
 .avatar-1 {
   background: #d6eee6;
@@ -993,7 +975,7 @@
   gap: 7px;
 }
 .bug-list .bug-card[aria-pressed='true'] {
-  background: var(--tint);
+  background: color-mix(in srgb, var(--focus) 12%, var(--header));
   border-color: color-mix(in srgb, var(--focus) 26%, transparent);
 }
 .bug-placeholder {
@@ -1514,8 +1496,8 @@
   padding: 8px 10px;
 }
 .report :is(input, textarea, select):focus {
-  border-color: var(--report-focus);
-  box-shadow: inset 0 0 0 1px var(--report-focus);
+  border-color: var(--focus);
+  box-shadow: inset 0 0 0 1px var(--focus);
   outline: none;
 }
 .report-description {
@@ -1564,7 +1546,7 @@
 }
 .report-curl summary svg:first-child,
 .bug-modal .detail-top > svg {
-  color: var(--report-focus);
+  color: var(--focus);
   width: 22px;
   height: 22px;
 }
@@ -1599,7 +1581,7 @@
   opacity: 0;
 }
 .file-drop:is(:focus-within, :hover, .dragging) {
-  border-color: var(--report-focus);
+  border-color: var(--focus);
   background: color-mix(in srgb, var(--accent) 9%, transparent);
 }
 .file-drop b {
@@ -1666,15 +1648,11 @@
   }
 }
 .bug-modal {
-  --report-focus: #b780ff;
   width: min(624px, 95vw);
   max-height: 94dvh;
   border: 1px solid var(--border);
   border-radius: 10px;
   font-size: 15px;
-}
-.light .bug-modal {
-  --report-focus: #8036db;
 }
 .bug-modal::backdrop {
   background: #050a1288;

@@ -366,7 +366,7 @@ function App() {
   return (
     <div
       className={'app ' + (b.light ? 'light ' : '') + (bugs ? 'bug-workspace' : showing ? 'presenting' : '')}
-      style={{ '--accent': accent[b.mode] } as CSSProperties}
+      style={{ '--accent': bugs ? undefined : accent[b.mode] } as CSSProperties}
     >
       {!showing && !bugs && <Header />}
       <div className="layout" inert={!!workspace.opening}>
