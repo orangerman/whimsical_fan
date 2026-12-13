@@ -248,7 +248,7 @@ function BoardDialog({ request }: { request: BoardRequest }) {
   const [submitting, setSubmitting] = useState(false)
   const { subject } = request
   const bugBoard = subject === '问题看板'
-  const name = bugBoard ? value.trim() : value.trim().replace(/\.board\.json$/i, '').trim()
+  const name = subject === '画板' ? value.trim().replace(/\.board\.json$/i, '').trim() : value.trim()
   const deleting = request.kind === 'delete'
   const action = { delete: '永久删除', copy: '另存为', create: '新建' }[request.kind]
 
@@ -269,17 +269,15 @@ function BoardDialog({ request }: { request: BoardRequest }) {
   async function submit() {
     if (submitting) return
     if (request.kind === 'delete') return finish(request.name)
-    if (request.submit) {
-      setSubmitting(true)
-      setError('')
-      try {
-        await request.submit(name)
-      } catch (e) {
-        setSubmitting(false)
-        setError(e instanceof Error ? e.message : '保存画板失败，请重试')
-        input.current?.focus()
-        return
-      }
+    setSubmitting(true)
+    setError('')
+    try {
+      await request.submit(name)
+    } catch (e) {
+      setSubmitting(false)
+      setError(e instanceof Error ? e.message : '保存' + subject + '失败，请重试')
+      input.current?.focus()
+      return
     }
     finish(name)
   }
@@ -329,7 +327,7 @@ function BoardDialog({ request }: { request: BoardRequest }) {
             }}
             aria-invalid={!!error}
             aria-describedby={error ? 'board-name-error' : undefined}
-            aria-label={bugBoard ? '问题看板名称' : '画板文件名'}
+            aria-label={subject === '画板' ? '画板文件名' : subject + '名称'}
             placeholder={'输入' + subject + '名称'}
             maxLength={bugBoard ? 80 : undefined}
           />
