@@ -192,6 +192,63 @@ function readFile(file: File): Promise<Report['attachments'][number]> {
     reader.readAsDataURL(file)
   })
 }
+function RequestFields({ bug }: { bug?: Bug }) {
+  if (!bug || (!bug.endpoint && !bug.response && !bug.statusCode && bug.method === 'GET')) {
+    return (
+      <details open={!!bug?.request}>
+        <summary>接口信息（cURL）</summary>
+        <textarea
+          aria-label="接口信息（cURL）"
+          name="request"
+          rows={5}
+          maxLength={100000}
+          defaultValue={bug?.request}
+          placeholder="粘贴 cURL，可在下方附上返回内容"
+          spellCheck={false}
+        />
+      </details>
+    )
+  }
+  return (
+    <details open>
+      <summary>接口与请求 / 返回参数</summary>
+      <div className="bug-line">
+        <select aria-label="请求方式" name="method" defaultValue={bug.method}>
+          {['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => (
+            <option key={m}>{m}</option>
+          ))}
+        </select>
+        <input
+          aria-label="接口地址"
+          name="endpoint"
+          maxLength={2000}
+          placeholder="接口地址"
+          defaultValue={bug.endpoint}
+        />
+      </div>
+      {(['request', 'response'] as const).map((key) => (
+        <label key={key}>
+          {key === 'request' ? '请求参数' : '返回参数'}
+          <textarea
+            name={key}
+            rows={5}
+            maxLength={100000}
+            defaultValue={bug[key]}
+            placeholder="粘贴 JSON 或文本"
+            onBlur={(e) => {
+              e.target.value = pretty(e.target.value)
+            }}
+          />
+        </label>
+      ))}
+      <label>
+        状态码
+        <input name="statusCode" maxLength={10} defaultValue={bug.statusCode} />
+      </label>
+    </details>
+  )
+}
+
 function Editor({
   bug,
   save,
@@ -287,42 +344,7 @@ function Editor({
           />
         </label>
       ))}
-      <details open={!!(bug?.endpoint || bug?.request || bug?.response || bug?.statusCode)}>
-        <summary>接口与请求 / 返回参数</summary>
-        <div className="bug-line">
-          <select aria-label="请求方式" name="method" defaultValue={bug?.method}>
-            {['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].map((m) => (
-              <option key={m}>{m}</option>
-            ))}
-          </select>
-          <input
-            aria-label="接口地址"
-            name="endpoint"
-            maxLength={2000}
-            placeholder="接口地址"
-            defaultValue={bug?.endpoint}
-          />
-        </div>
-        {(['request', 'response'] as const).map((key) => (
-          <label key={key}>
-            {key === 'request' ? '请求参数' : '返回参数'}
-            <textarea
-              name={key}
-              rows={5}
-              maxLength={100000}
-              defaultValue={bug?.[key]}
-              placeholder="粘贴 JSON 或文本"
-              onBlur={(e) => {
-                e.target.value = pretty(e.target.value)
-              }}
-            />
-          </label>
-        ))}
-        <label>
-          状态码
-          <input name="statusCode" maxLength={10} defaultValue={bug?.statusCode} />
-        </label>
-      </details>
+      <RequestFields bug={bug} />
       <label>
         截图、日志等附件（合计 5 MB）
         <input
