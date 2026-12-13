@@ -36,6 +36,7 @@ import { attachmentBytes } from './bugs.ts'
 
 const labels = { pending: '待核查', working: '处理中', blocked: '待补充', done: '已完成' }
 const states = Object.keys(labels) as Status[]
+const pageSize = 5
 const priorities = ['P0', 'P1', 'P2', 'P3']
 const descriptions = {
   description: '问题描述',
@@ -516,6 +517,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const [detail, setDetail] = useState<Bug>()
   const [editing, edit] = useState<'create' | 'edit'>()
   const [folded, fold] = useState<Status[]>([])
+  const [limits, setLimits] = useState<Partial<Record<Status, number>>>({})
   const [expanded, expand] = useState(false)
   const [list, setList] = useState(() => localStorage.getItem('bugs.view') === 'list')
   const [query, search] = useState('')
@@ -579,9 +581,19 @@ export default function BugBoard({ project, board }: { project: string; board: B
   }, [active?.id, active?.version, editing, refresh])
 
   const detailPanel = useRef<HTMLDivElement>(null)
+  const activeGroup = groups.find((group) => group.status === active?.status)
+  const activePosition = activeGroup?.items.findIndex((b) => b.id === selected) ?? -1
+  const hiddenSelection = !list && active && activePosition >= (limits[active.status] ?? pageSize)
   useLayoutEffect(() => {
     if (!active) return
+    if (hiddenSelection) {
+      const limit = (Math.floor(activePosition / pageSize) + 1) * pageSize
+      setLimits((current) => ({ ...current, [active.status]: limit }))
+      return
+    }
     document.querySelector('.bug-card[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  }, [list, active?.id, active?.status, activePosition, hiddenSelection])
+  useLayoutEffect(() => {
     if (!(document.activeElement instanceof HTMLInputElement)) detailPanel.current?.focus({ preventScroll: true })
   }, [list, active?.id])
 
@@ -712,12 +724,22 @@ export default function BugBoard({ project, board }: { project: string; board: B
             type="search"
             placeholder="搜索问题、接口、提交人"
             value={query}
-            onChange={(e) => search(e.target.value)}
+            onChange={(e) => {
+              search(e.target.value)
+              setLimits({})
+            }}
           />
         </label>
         <label className="bug-line">
           <SlidersHorizontal />
-          <select aria-label="筛选优先级" value={priority} onChange={(e) => filter(e.target.value)}>
+          <select
+            aria-label="筛选优先级"
+            value={priority}
+            onChange={(e) => {
+              filter(e.target.value)
+              setLimits({})
+            }}
+          >
             <option value="">优先级</option>
             {priorities.map((p) => (
               <option key={p}>{p}</option>
@@ -731,6 +753,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
           <div className={list ? 'bug-list' : 'bug-columns'}>
             {groups.map(({ status, items }) => {
               const collapsed = list && folded.includes(status)
+              const limit = list ? items.length : limits[status] ?? pageSize
               const heading = (
                 <>
                   <span className="bug-status"><i />{labels[status]}</span>
@@ -755,7 +778,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
                   </h3>
                   {!collapsed && (
                     <div className="bug-rows">
-                      {items.map((b) => (
+                      {items.slice(0, limit).map((b) => (
                         <Card
                           key={b.id}
                           bug={b}
@@ -763,6 +786,15 @@ export default function BugBoard({ project, board }: { project: string; board: B
                           open={() => open(b.id)}
                         />
                       ))}
+                      {items.length > limit && (
+                        <button
+                          className="bug-more"
+                          onClick={() => setLimits((current) => ({ ...current, [status]: limit + pageSize }))}
+                        >
+                          <ChevronDown />
+                          展示更多（剩余 {items.length - limit} 条）
+                        </button>
+                      )}
                       {status === 'pending' && (!list || !bugs.length) && (
                         <button className="bug-add" onClick={create}>
                           <Plus />
