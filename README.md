@@ -10,6 +10,14 @@
 
 部署时设置 `BOARD_WORKSPACE_ROOT` 为项目根目录，`BOARD_WORKSPACE_KEY_FILE` 为根目录外的随机访问密钥文件路径（至少 20 个字符）。两项配置齐全后启用服务器项目。mini 使用 `~/whimsical/` 和 `~/.config/whimsical-board/access-key`。
 
+## Bug 看板
+
+选择服务器项目后，点击顶部或侧栏的「Bug 看板」。测试人员可在新标签页提交问题，按需填写复现步骤、接口、请求与返回参数，上传截图或日志。每个项目的记录与附件保存在项目目录的 `.bugs.sqlite`，关闭网页后仍可领取。
+
+点击看板右上角的 MCP 状态，复制监听指令，发给对应代码仓库中已连接本服务 MCP 的 Codex 会话。监听需要该会话持续运行。使用 mini 服务时，客户端须连接 mini 上的 MCP，可通过 SSH 本地端口转发访问。
+
+会话用 `wait_for_bug` 按优先级和提交顺序等待，用 `claim_bug` 领取，再用 `update_bug` 回写。每次写入都带上最新的 `version`。可用 `list_bugs` 和 `get_bug` 查询记录。回归通过后，会话提交 `status=done`、`passed=true` 和 `tests`，看板自动归档到「已完成」。缺少信息时提交 `blocked`，测试人员补充后重新排队。会话中断时，可在详情中取消领取，原会话的旧版本写入会被拒绝。
+
 ## 本地文件夹工作区
 
 1. 在桌面版 Chrome 或 Edge 中通过 localhost 打开本地画布，点击左上角「项目工作区」里的「打开本地文件夹」，选择文件夹并允许读写。

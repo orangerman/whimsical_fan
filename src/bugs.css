@@ -1,0 +1,504 @@
+.bugs {
+  --green: #65da98;
+  --card: color-mix(in srgb, var(--header) 66%, var(--panel));
+  --line: color-mix(in srgb, var(--border) 74%, var(--header));
+  background: radial-gradient(var(--major) 0.9px, transparent 1px) 0 0/18px 18px var(--canvas);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  color: var(--fg);
+  line-height: 1.5;
+}
+.bugs.light {
+  --green: #158448;
+  --blue: #2265b3;
+}
+.bugs svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.bugs a {
+  color: var(--blue);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.bugs :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 1px;
+}
+.bug-line,
+.bug-body {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.bug-head {
+  padding: 12px 22px;
+  background: var(--header);
+  border-bottom: 1px solid var(--line);
+  font-size: 16px;
+  position: relative;
+  z-index: 3;
+}
+.bug-head a {
+  padding: 6px;
+  color: var(--sub);
+}
+.bug-head strong,
+.bug-card .meta span,
+.bug-progress span,
+.bug-card .endpoint {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.bug-head b {
+  white-space: nowrap;
+}
+.bug-head button {
+  font-size: 14px;
+}
+.worker i {
+  height: 8px;
+  width: 8px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.worker i.live {
+  background: var(--green);
+}
+.worker-help {
+  position: absolute;
+  right: 24px;
+  top: 95%;
+  background: var(--panel);
+  padding: 18px;
+  max-width: min(340px, 90vw);
+  box-shadow: var(--shadow);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.worker-help button,
+.bug-detail h3 svg {
+  color: var(--blue);
+}
+.bug-body {
+  flex: 1;
+  min-height: 0;
+  align-items: stretch;
+  gap: 0;
+  position: relative;
+}
+.bug-area {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 0 22px 24px;
+}
+.bug-tools {
+  height: 74px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: linear-gradient(var(--canvas) 72%, transparent);
+}
+.bug-tools button {
+  border-radius: 0;
+  color: var(--sub);
+  height: 38px;
+  border-bottom: 2px solid transparent;
+}
+.bug-tools [aria-pressed='true'] {
+  border-color: var(--blue);
+  color: var(--blue);
+}
+.bug-tools label,
+.report :is(input, textarea, select),
+.bug-login input {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--field);
+  padding: 8px 10px;
+}
+.bug-tools label {
+  color: var(--sub);
+  gap: 6px;
+  min-height: 37px;
+  background: var(--header);
+}
+.bug-tools input {
+  width: 210px;
+}
+.bugs option {
+  background: var(--panel);
+}
+.bugs select,
+summary {
+  cursor: pointer;
+}
+.bug-columns {
+  display: flex;
+  gap: 16px;
+}
+.bug-columns section {
+  flex: 1;
+  min-width: 230px;
+}
+.bug-columns h3 {
+  margin: 0 0 15px;
+  padding: 0 4px;
+  min-height: 30px;
+}
+.bug-columns h3 i {
+  width: 14px;
+  height: 14px;
+  border: 4px solid var(--state);
+  border-radius: 50%;
+}
+.bug-columns small {
+  color: var(--sub);
+  font-weight: 500;
+}
+.bugs .pending {
+  --state: var(--muted);
+}
+.bugs .working {
+  --state: var(--blue);
+}
+.bugs .done {
+  --state: var(--green);
+}
+.bugs .blocked {
+  --state: #ec9e41;
+}
+.bug-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  white-space: normal;
+  gap: 13px;
+  padding: 16px;
+  margin: 0 0 13px;
+  width: 100%;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  box-shadow: 0 2px 5px #0001;
+  color: var(--sub);
+}
+.bug-card:hover {
+  background: var(--panel);
+}
+.bug-card.selected {
+  border-color: var(--active);
+  box-shadow: inset 0 0 0 1px var(--active);
+  background: color-mix(in srgb, var(--active) 18%, var(--header));
+}
+.bug-card strong {
+  font-size: 16px;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.bug-card i,
+.bug-detail .meta span,
+.detail-top > span:not(.spacer),
+.payload code {
+  font-style: normal;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.bug-card > .bug-line:first-child {
+  justify-content: space-between;
+  font-size: 13px;
+}
+.bugs .P0,
+.bugs .P1,
+.bugs [role='alert'],
+.payload code {
+  color: #ff918e;
+}
+.bugs.light :is(.P0, .P1, [role='alert']),
+.light .payload code {
+  color: #b52d28;
+}
+.bugs .P0 {
+  background: #bb3535;
+  color: white;
+}
+.bugs .P2 {
+  color: var(--blue);
+}
+.bugs .P3 {
+  color: var(--sub);
+}
+.bugs .meta {
+  color: var(--sub);
+  font-size: 13px;
+  gap: 8px;
+}
+.meta time {
+  color: var(--muted);
+  white-space: nowrap;
+}
+.meta i {
+  border-radius: 50%;
+  color: var(--blue);
+  display: grid;
+  place-items: center;
+  width: 25px;
+  height: 25px;
+  flex: none;
+  padding: 0;
+}
+.endpoint {
+  font: 13px/1.6 monospace;
+  overflow-wrap: anywhere;
+}
+.endpoint b {
+  color: var(--green);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+  padding: 3px 6px;
+  border-radius: 4px;
+}
+.bug-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-top: 1px solid var(--line);
+  padding-top: 11px;
+  color: var(--state);
+  min-width: 0;
+}
+.bug-columns .pending .bug-progress {
+  display: none;
+}
+.bugs .bug-add {
+  border: 1px dashed var(--border);
+  color: var(--sub);
+  height: 42px;
+  width: 100%;
+  border-radius: 9px;
+}
+.bug-list .bug-card {
+  display: grid;
+  grid-template-columns: 118px 2fr 1fr 1fr;
+  gap: 15px;
+  align-items: center;
+}
+.bug-list .bug-progress {
+  border: 0;
+  padding: 0;
+}
+.bug-list .endpoint {
+  display: none;
+}
+.bug-detail {
+  width: clamp(380px, 32%, 640px);
+  background: var(--header);
+  border-left: 1px solid var(--line);
+  padding: 0 22px 28px;
+  overflow: auto;
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+.detail-top {
+  position: sticky;
+  top: 0;
+  padding: 15px 0;
+  background: var(--header);
+  color: var(--sub);
+  z-index: 1;
+}
+.detail-top span:not(.spacer) {
+  color: var(--state);
+}
+.bug-detail h2 {
+  margin: 0 0 12px;
+  font-size: 22px;
+}
+.bug-detail h4 {
+  margin: 16px 0 5px;
+}
+.bug-detail p,
+.worker-help p {
+  margin: 6px 0 14px;
+  white-space: pre-wrap;
+}
+.bug-detail hr {
+  margin-top: 21px;
+}
+.payload {
+  margin: 14px 0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.payload .bug-line {
+  padding: 6px 12px;
+  background: var(--card);
+}
+.payload pre {
+  margin: 0;
+  padding: 12px;
+  background: var(--field);
+  overflow: auto;
+  max-height: 300px;
+  font: 13px/1.6 monospace;
+}
+.payload .hljs-attr {
+  color: var(--blue);
+}
+.payload .hljs-number,
+.payload .hljs-string {
+  color: #f7bc87;
+}
+.light .payload :is(.hljs-number, .hljs-string) {
+  color: #984800;
+}
+.bugs .attachment {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+.attachment img {
+  width: 100%;
+  max-height: 280px;
+  object-fit: contain;
+}
+.activity {
+  border-left: 1px solid var(--border);
+  position: relative;
+  padding: 0 0 6px 19px;
+  margin-left: 6px;
+}
+.activity:before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 6px;
+  border-radius: 100%;
+  width: 9px;
+  height: 9px;
+  background: var(--blue);
+}
+.activity small {
+  color: var(--muted);
+}
+.report,
+.report label,
+.report details[open],
+.bug-login {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.report label {
+  flex: 1;
+  min-width: 0;
+  gap: 5px;
+  color: var(--sub);
+}
+.report :is(input, select, textarea) {
+  color: var(--fg);
+  resize: vertical;
+}
+.report details {
+  color: var(--blue);
+}
+.report details > * {
+  margin-top: 10px;
+}
+.report details input {
+  flex: 1;
+}
+.report-actions {
+  position: sticky;
+  bottom: -28px;
+  padding: 12px 0 20px;
+  margin-bottom: -28px;
+  background: var(--header);
+  border-top: 1px solid var(--line);
+}
+.report-actions .primary {
+  width: 100%;
+}
+.report :is(input, textarea, select) {
+  scroll-margin-block: 72px;
+}
+.bug-login {
+  margin: auto;
+  max-width: 90%;
+  width: 360px;
+}
+@media (max-width: 1160px) {
+  .bug-detail {
+    position: absolute;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    z-index: 2;
+    width: min(475px, 100%);
+    box-shadow: -12px 0 48px #0003;
+  }
+}
+@media (max-width: 780px) {
+  .bug-head {
+    padding: 10px;
+    gap: 5px;
+    font-size: 14px;
+  }
+  .bug-head > svg,
+  .bug-head > strong,
+  .bug-head > span:first-of-type {
+    display: none;
+  }
+  .bug-head button.primary {
+    padding: 0 8px;
+  }
+  .bug-area {
+    padding: 0 12px 18px;
+  }
+  .bug-tools {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 10px 0;
+    background: var(--canvas);
+    gap: 6px;
+  }
+  .bug-tools label:first-of-type {
+    flex: 1;
+    min-width: 140px;
+  }
+  .bug-tools input {
+    width: 100%;
+  }
+  .bug-columns {
+    flex-direction: column;
+  }
+  .bug-list .bug-card {
+    grid-template-columns: 1fr 1fr;
+  }
+  .bug-list .bug-card strong {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+  .bug-list .bug-progress {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .bug-list .meta {
+    grid-column: 1/-1;
+  }
+}

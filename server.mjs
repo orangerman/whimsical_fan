@@ -8,7 +8,9 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { kinds } from './src/catalog.ts'
-import { workspaceRoutes } from './workspaces.mjs'
+import { workspaceRoutes, validName } from './workspaces.mjs'
+import { bugTools, dispatchBug } from './bugs.mjs'
+import { join } from 'node:path'
 
 const port = Number(process.env.BOARD_PORT || 4173)
 const host = '127.0.0.1'
@@ -140,6 +142,7 @@ function icons() {
   return library
 }
 const definitions = {
+  ...bugTools,
   import_mermaid: [
     'Convert Mermaid source into editable board items and fit them in view. Supports flowchart, erDiagram, sequenceDiagram, mindmap, kanban and common structured diagrams.',
     { ...common, source: z.string().min(1), at: point.optional(), fit: z.boolean().optional() },
@@ -219,12 +222,20 @@ function makeServer(dispatch) {
         description,
         inputSchema: z.strictObject(schema),
         annotations: {
-          readOnlyHint: ['list_boards', 'get_board', 'snapshot', 'search_icons', 'export_mermaid'].includes(name),
+          readOnlyHint: ['list_boards', 'get_board', 'snapshot', 'search_icons', 'export_mermaid','list_bugs','get_bug','wait_for_bug'].includes(name),
         },
       },
       async (args) => {
         try {
           const data = await dispatch(name, args)
+          if (name === 'get_bug' && args.attachment !== undefined) {
+            const [prefix, encoded] = data.data.split(',')
+            const mimeType = prefix.slice(5, -7)
+            if (mimeType.startsWith('image/'))
+              return { content: [{ type: 'image', data: encoded, mimeType }] }
+            if (/\.(txt|log|json|md|csv)$/i.test(data.name) || ['text/plain','application/json'].includes(mimeType))
+              return { content: [{ type: 'text', text: Buffer.from(encoded, 'base64').toString('utf8') }] }
+          }
           if (name === 'snapshot') return { content: [{ type: 'image', data: data.png, mimeType: 'image/png' }] }
           return { content: [{ type: 'text', text: JSON.stringify(data) }], structuredContent: data }
         } catch (e) {
@@ -238,6 +249,11 @@ function makeServer(dispatch) {
 const sessions = new Map()
 const requests = new Map()
 function dispatch(tool, args) {
+  if (Object.hasOwn(bugTools, tool)) {
+    const root = process.env.BOARD_WORKSPACE_ROOT
+    if (!root || !process.env.BOARD_WORKSPACE_KEY_FILE || !validName(args.project)) throw Error('请选择有效的服务器项目')
+    return dispatchBug(join(root, args.project), tool, args)
+  }
   if (tool === 'search_icons')
     return icons().then(({ names }) => ({
       icons: names

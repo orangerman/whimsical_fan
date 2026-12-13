@@ -345,6 +345,9 @@ export function Header() {
       )}
       <div className="spacer" />
       <div className="right-head">
+        {workspace.folder && 'remote' in workspace.folder && (
+          <button onClick={() => window.open('?bugs=' + encodeURIComponent(workspace.folder!.name), '_blank', 'noopener')}>Bug 看板</button>
+        )}
         {b.timerEnd > 0 && <button onClick={() => b.toggle('timer')}>{formatTimer(b.remaining)}</button>}
         <em />
         <Btn

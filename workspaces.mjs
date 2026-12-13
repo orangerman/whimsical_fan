@@ -3,8 +3,9 @@ import { constants } from 'node:fs'
 import { link, lstat, mkdir, open, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import express from 'express'
+import { bugRoutes } from './bugs.mjs'
 
-function validName(name) {
+export function validName(name) {
   return name && name === name.trim() && !name.startsWith('.') &&
     !/[\\/:*?"<>|\x00-\x1f]/.test(name) && Buffer.byteLength(name) <= 240
 }
@@ -54,7 +55,8 @@ export async function workspaceRoutes(root, keyFile) {
   router.param('folder', async (req, res, next, name) => {
     if (!validName(name)) return res.sendStatus(400)
     res.locals.folder = join(root, name)
-    if (req.method !== 'POST' && !(await lstat(res.locals.folder)).isDirectory()) return res.sendStatus(404)
+    const creating = req.method === 'POST' && req.route.path === '/:folder'
+    if (!creating && !(await lstat(res.locals.folder)).isDirectory()) return res.sendStatus(404)
     next()
   })
   router.post('/:folder', async (req, res) => {
@@ -62,6 +64,7 @@ export async function workspaceRoutes(root, keyFile) {
     res.sendStatus(201)
   })
   router.get('/:folder', async (req, res) => res.json(await entries(res.locals.folder, false)))
+  bugRoutes(router)
   router.param('file', (req, res, next, name) => {
     if (!boardName(name)) return res.sendStatus(400)
     res.locals.path = join(res.locals.folder, name)
