@@ -6,6 +6,7 @@ import '@fontsource/barlow/latin-700.css'
 import './style.css'
 import './canvas.css'
 import { board as b } from './board.ts'
+import { workspace } from './workspace.ts'
 import { accent } from './catalog.ts'
 import { bindKeys, importFiles } from './commands.ts'
 import { openBridge } from './bridge.ts'
@@ -271,6 +272,7 @@ lightPreference.addEventListener('change', (e) => {
 })
 const root = createRoot(document.getElementById('root')!)
 root.render(<App />)
+workspace.watch()
 bindKeys()
 openBridge()
 let timeout = 0

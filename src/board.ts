@@ -112,6 +112,7 @@ export class Board {
   remaining = 300
   message = ''
   busy = false
+  imports = 0
   session = ''
   private timer?: ReturnType<typeof setTimeout>
   private version = 0

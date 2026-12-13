@@ -1,4 +1,5 @@
 import { board as b } from './board.ts'
+import { workspace } from './workspace.ts'
 import { cardKeys, keys, wireKeys, isShape, kinds, tools, title, type Kind, type Tool } from './catalog.ts'
 import { commitEditor } from './editor.tsx'
 import { cancelDrag, clearGhost, cursor, held, overlay } from './gesture.ts'
@@ -59,12 +60,30 @@ export function chooseFile(kind: string, at?: Point) {
   input.click()
 }
 export async function importFiles(files: File[], at?: Point) {
+  b.imports++
+  try {
+    await addFiles(files, at)
+  } catch {
+    b.toast('Could not read file')
+  } finally {
+    b.imports--
+  }
+}
+function readDataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result as string)
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
+async function addFiles(files: File[], at?: Point) {
   const table = b.current?.cells && b.cell && files.length === 1 ? b.current : undefined
   const cell = b.cell
   const mind = !at && b.current?.type === 'mind' && files.length === 1 ? b.current : undefined
   for (const [k, file] of files.entries()) {
     const type = file.type.startsWith('image/') ? 'image' : file.type.startsWith('video/') ? 'video' : 'file'
-    const src = URL.createObjectURL(file)
+    const src = await readDataUrl(file)
     const init: Partial<Item> = { text: file.name, src }
     if (type === 'image') {
       const image = new Image()
@@ -73,7 +92,6 @@ export async function importFiles(files: File[], at?: Point) {
         await image.decode()
       } catch {
         b.toast('Cannot read image')
-        URL.revokeObjectURL(src)
         continue
       }
       const scale = Math.min(1, 560 / image.width, 440 / image.height)
@@ -253,6 +271,13 @@ export const shortcut = (name: string) =>
 let previousKey = '',
   previousTime = 0
 function keydown(e: KeyboardEvent) {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && workspace.folder) {
+    e.preventDefault()
+    commitEditor()
+    if (workspace.active && !e.shiftKey) void workspace.save()
+    else void workspace.create(true)
+    return
+  }
   if (e.isComposing || e.keyCode === 229 || isTyping(e.target)) return
   const cmd = e.metaKey || e.ctrlKey,
     shift = e.shiftKey,

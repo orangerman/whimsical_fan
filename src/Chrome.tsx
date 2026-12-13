@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { board as b } from './board.ts'
+import { workspace, extension } from './workspace.ts'
 import {
   cardColors,
   components,
@@ -280,9 +281,13 @@ export function Header() {
     <header>
       <Btn label="Toggle sidebar" icon="sidebar" size={16} onClick={() => run('Toggle sidebar')} />
       <em />
-      <button className="location" onClick={() => run('Toggle sidebar')}>
-        <Glyph name="local" size={16} />
-        Personal
+      <button
+        className="location"
+        onClick={() => workspace.folder ? run('Toggle sidebar') : workspace.openFolder()}
+        title={workspace.folder?.name || 'Open folder'}
+      >
+        <Glyph name="folder" size={16} />
+        <span>{workspace.folder?.name || 'Open folder'}</span>
       </button>
       <span className="slash">/</span>
       <button className="board-icon" aria-label="Board settings" onClick={() => b.toggle('settings')}>
@@ -316,6 +321,21 @@ export function Header() {
         </button>
       )}
       <Btn label="Board menu" icon="down" size={14} onClick={() => b.toggle('settings')} />
+      {workspace.folder && (
+        <button
+          className={'save-state' + (workspace.error ? ' failed' : '')}
+          title={workspace.error || workspace.active?.handle.name || 'Save draft to folder'}
+          onClick={() => {
+            if (workspace.error) {
+              b.side = true
+              b.render()
+            } else if (workspace.active) void workspace.save()
+            else void workspace.create(true)
+          }}
+        >
+          {workspace.error ? 'Save failed' : !workspace.active ? 'Save draft' : workspace.dirty ? 'Saving…' : 'Saved'}
+        </button>
+      )}
       <div className="spacer" />
       <div className="right-head">
         {b.timerEnd > 0 && <button onClick={() => b.toggle('timer')}>{formatTimer(b.remaining)}</button>}
@@ -349,6 +369,44 @@ export function Header() {
 export function Sidebar() {
   return (
     <aside>
+      <fieldset className="workspace" disabled={workspace.pending}>
+        <Row name={workspace.folder ? 'Switch folder' : 'Open folder'} icon="folder" onClick={() => workspace.openFolder()} />
+        {workspace.folder && (
+          <>
+            <strong>
+              Boards
+              <Btn label="Refresh files" icon="rotate" size={15} onClick={() => workspace.refresh()} />
+            </strong>
+            <Row name="New board" icon="plus" onClick={() => workspace.create(false)} />
+            <Row name={workspace.active ? 'Save a copy' : 'Save draft to folder'} icon="copy" onClick={() => workspace.create(true)} />
+            {workspace.error && (
+              <div role="alert" className="failed">
+                {workspace.error}
+                <button onClick={() => workspace.save()}>Retry</button>
+              </div>
+            )}
+            <Row name="Local draft" icon="document" active={!workspace.active} onClick={() => {
+              if (workspace.active) void workspace.open()
+            }} />
+            <div className="board-files">
+              {workspace.names.map((name) => (
+                <button
+                  key={name}
+                  title={name}
+                  className={'row' + (workspace.active?.handle.name === name ? ' chosen' : '')}
+                  onClick={() => {
+                    if (workspace.active?.handle.name !== name) void workspace.open(name)
+                  }}
+                >
+                  <Glyph name="board" size={17} />
+                  <span>{name.slice(0, -extension.length)}</span>
+                </button>
+              ))}
+              {!workspace.names.length && <p>No .board.json files in this folder.</p>}
+            </div>
+          </>
+        )}
+      </fieldset>
       <strong>Board outline</strong>
       {b.shown
         .slice()

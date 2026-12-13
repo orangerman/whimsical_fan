@@ -250,7 +250,7 @@ header > em {
 }
 .location {
   font-weight: 600;
-  width: 86px;
+  max-width: 22vw;
   justify-content: flex-start;
   font-size: 13.5px;
   padding-bottom: 1px;
@@ -270,7 +270,12 @@ header > em {
 .light .stage {
   --blue: #4286eb;
 }
+.location span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .location svg {
+  flex-shrink: 0;
   color: var(--sub);
 }
 .slash {
@@ -335,6 +340,37 @@ aside {
   padding: 10px;
   border-right: 1px solid var(--border);
   overflow: auto;
+}
+.workspace {
+  margin: 0;
+  padding: 0 0 10px;
+  min-width: 0;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+}
+.board-files {
+  max-height: 36vh;
+  overflow: auto;
+}
+.workspace .chosen svg {
+  color: var(--blue);
+}
+.save-state {
+  color: var(--sub);
+  font-size: 12px;
+}
+.failed {
+  color: #ff948d;
+  overflow-wrap: anywhere;
+}
+.light .failed {
+  color: #ba3025;
+}
+.workspace button:focus-visible,
+.location:focus-visible,
+.save-state:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
 }
 aside strong,
 .panel-title,
