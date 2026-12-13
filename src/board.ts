@@ -33,7 +33,7 @@ import {
 } from './types.ts'
 
 type State = { scene: Scene; selection: string[]; label: string }
-export type Edit = { id: string; cell?: [number, number]; label?: number; initial?: string }
+export type Edit = { id: string; cell?: [number, number]; label?: number; initial?: string; dirty?: boolean }
 export class Board {
   scene: Scene = { items: [], name: '未命名' }
   selection: string[] = []

@@ -365,7 +365,7 @@ export function Header() {
             else void workspace.create(true)
           }}
         >
-          {workspace.error ? '保存失败' : !workspace.active ? '保存画板' : workspace.dirty ? '正在保存…' : '已保存'}
+          {workspace.saveLabel}
         </button>
       )}
       <div className="spacer" />

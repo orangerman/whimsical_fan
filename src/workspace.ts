@@ -97,6 +97,13 @@ class Workspace {
     )
   }
 
+  get saveLabel() {
+    if (this.error) return '保存失败'
+    if (!this.active) return '保存画板'
+    if (b.edit?.dirty) return '未保存'
+    return this.dirty || this.writing ? '正在保存…' : '已保存'
+  }
+
   watch() {
     b.subscribe(() => {
       if (this.dirty && !this.pending && !this.timer && !this.writing && !this.error && !b.busy) {
@@ -107,7 +114,7 @@ class Workspace {
       }
     })
     window.addEventListener('beforeunload', (event) => {
-      if (this.dirty || this.writing) {
+      if (b.edit?.dirty || this.dirty || this.writing) {
         event.preventDefault()
         event.returnValue = true
       }
