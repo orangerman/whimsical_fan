@@ -272,15 +272,17 @@ let previousKey = '',
   previousTime = 0
 function keydown(e: KeyboardEvent) {
   if (workspace.bugBoard) return
-  if (isSaveShortcut(e) && workspace.folder) {
+  if (isSaveShortcut(e) && (workspace.folder || b.edit?.card)) {
     e.preventDefault()
     if (e.isComposing || e.keyCode === 229) return
     commitEditor()
-    if (workspace.active && !e.shiftKey) void workspace.save()
+    if (!workspace.folder) b.toast('卡片已更新，请选择项目工作区保存画板')
+    else if (workspace.active && !e.shiftKey) void workspace.save()
     else void workspace.create(true)
     return
   }
   if (workspace.opening || e.isComposing || e.keyCode === 229 || isTyping(e.target)) return
+  if (b.edit?.card && e.key !== 'Escape') return
   const cmd = e.metaKey || e.ctrlKey,
     shift = e.shiftKey,
     alt = e.altKey

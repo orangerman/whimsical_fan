@@ -3,6 +3,13 @@ import { isContainer, isFrame, isWire, kinds, notes, preset, type Kind } from '.
 import { anchor, endpoints, indexItems, moved, opposite, sceneBox } from './geometry.ts'
 import { center, contains, grid, uid, type End, type Item, type Point, type Style, type Side } from './types.ts'
 
+export const lineHeight = 1.32
+export function textWidth(text: string, fontSize: number) {
+  let units = 0
+  for (const char of text) units += char.charCodeAt(0) > 255 ? 1 : 0.54
+  return units * fontSize
+}
+
 export const style: Style = {
   fill: '#0d1114',
   stroke: '#596574',
@@ -434,6 +441,25 @@ export function mindAdd(items: Item[], node: Item, how: 'child' | 'sibling' | 'a
   )
   result.splice(items.indexOf(node) + (how === 'above' ? 0 : 1), 0, child)
   return { items: layoutMind(result, child), child }
+}
+
+// Match the card's vertical padding and the optional 20px rows with their 8px gaps.
+function cardInsets(i: Item) {
+  return 24 + (i.tags?.length ? 28 : 0) + (i.details ? 28 : 0)
+}
+export function cardHeight(i: Item) {
+  const width = Math.max(i.fontSize, i.w - 28 - 17 - 8) // padding, checkbox and gap
+  let lines = 0
+  for (const line of i.text.split('\n')) {
+    lines += Math.max(1, Math.ceil(textWidth(line, i.fontSize) / width))
+    if (lines >= 5) break
+  }
+  const title = Math.min(5, lines) * i.fontSize * lineHeight
+  return Math.max(84, cardInsets(i) + Math.max(17, Math.ceil(title)))
+}
+export function cardTitleLines(i: Item) {
+  // Existing or manually resized cards may have less room than a new card.
+  return Math.max(1, Math.floor((i.h - cardInsets(i)) / (i.fontSize * lineHeight)))
 }
 export function stackCards(items: Item[], stackId: string) {
   const stack = items.find((i) => i.id === stackId)

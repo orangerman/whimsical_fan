@@ -3,7 +3,7 @@ import DOMPurify from 'dompurify'
 import { board, hasTitle, type Edit } from './board.ts'
 import { cellBox, curvePoints, route, onPath } from './geometry.ts'
 import { clamp, type Item, type Style } from './types.ts'
-import { appearance } from './model.ts'
+import { appearance, cardHeight, lineHeight, textWidth } from './model.ts'
 import { isFrame } from './catalog.ts'
 
 export const clean = (html: string) =>
@@ -45,7 +45,7 @@ export const font = (i: Style) => ({
   fontStyle: i.italic ? 'italic' : 'normal',
   textAlign: i.align,
   textDecoration: [i.strike ? 'line-through' : '', i.underline ? 'underline' : ''].join(' '),
-  lineHeight: 1.32,
+  lineHeight,
 })
 export function plainText(i: Item, e: Edit) {
   if (e.cell) return i.cells?.[e.cell[0]]?.[e.cell[1]] || ''
@@ -102,26 +102,24 @@ export function finishEdit(el: HTMLDivElement, edit: Edit, cancel = false) {
       : undefined
     const patch: Partial<Item> = { text, html }
     if ((i.type === 'mind' && !i.src) || i.type === 'text') {
-      const width =
-        Math.max(
-          ...text.split('\n').map((t) => [...t].reduce((a, c) => a + (c.charCodeAt(0) > 255 ? 1 : 0.54), 0)),
-        ) * i.fontSize
+      const width = Math.max(...text.split('\n').map((line) => textWidth(line, i.fontSize)))
       patch.w = clamp(width + (i.type === 'mind' ? 44 : 16) + (i.icon ? 36 : 0), i.type === 'mind' ? 100 : 32, 620)
       patch.h = Math.max(
         i.type === 'mind' ? (i.parent ? 42 : 72) : 32,
-        (text.split('\n').length + Math.floor(width / 620)) * i.fontSize * 1.32 + 12,
+        (text.split('\n').length + Math.floor(width / 620)) * i.fontSize * lineHeight + 12,
       )
     } else if (i.type === 'note') {
       const width = Math.max(12, i.w - 28)
       const fit = Math.sqrt((width * Math.max(12, i.h - 28)) / Math.max(1, text.length * 0.85))
       patch.fontSize = clamp(Math.floor(fit), 14, Math.max(26, i.fontSize))
-      patch.h = Math.max(i.h, Math.ceil((text.length * patch.fontSize * 0.8) / width) * patch.fontSize * 1.32 + 28)
-    } else if (i.type === 'card') patch.h = Math.max(108, el.scrollHeight + 32)
+      patch.h = Math.max(i.h, Math.ceil((text.length * patch.fontSize * 0.8) / width) * patch.fontSize * lineHeight + 28)
+    } else if (i.type === 'card') patch.h = Math.max(108, cardHeight({ ...i, text }))
     if (i.text !== text || i.html !== html) board.patch(patch, [i.id], '编辑文本')
   }
   board.render()
 }
 export const commitEditor = () => {
+  if (board.edit?.card) return board.finishCard()
   const el = document.querySelector<HTMLDivElement>('.edit-field')
   if (board.edit && el) finishEdit(el, board.edit)
 }

@@ -5,7 +5,7 @@ import { board, hasTitle } from './board.ts'
 import { isFrame, isWire, title } from './catalog.ts'
 import { Glyph, OfflineIcon } from './icons.tsx'
 import { CodeText } from './code.tsx'
-import { appearance } from './model.ts'
+import { appearance, cardTitleLines } from './model.ts'
 import { clean, font } from './editor.tsx'
 import { connectorPath, curvePoints, indexItems, onPath, route, sizes, type Index } from './geometry.ts'
 import { center, type Item, type Point, type Tip } from './types.ts'
@@ -413,28 +413,39 @@ export const Node = memo(function Node({
         )}
       </div>
     )
-  else if (type === 'card')
+  else if (type === 'card') {
+    const tags = i.tags || []
     content = (
       <div className="full card" style={base}>
-        <div>
-          {i.tags?.map((t) => (
-            <span className="tag" key={t}>
-              {t}
-            </span>
-          ))}
-        </div>
+        {!editing && tags.length > 0 && (
+          <div className="card-tags" title={tags.join(', ')}>
+            {tags.slice(0, 3).map((tag, index) => (
+              <span className="tag" key={index}>{tag}</span>
+            ))}
+            {tags.length > 3 && <span>+{tags.length - 3}</span>}
+          </div>
+        )}
         <div className="wire-label">
-          {!preview && (
-            <button aria-label="标记卡片为已完成" data-toggle="" className={i.checked ? 'done' : ''}>
+          {!preview && !editing && (
+            <button
+              aria-label={i.checked ? '标记卡片为未完成' : '标记卡片为已完成'}
+              data-toggle=""
+              className={i.checked ? 'done' : ''}
+            >
               {i.checked && <Glyph name="check" size={13} />}
             </button>
           )}
-          <span style={{ textDecoration: i.checked ? 'line-through' : 'none' }}>{text}</span>
+          <span
+            title={text}
+            style={{ WebkitLineClamp: cardTitleLines(i), textDecoration: i.checked ? 'line-through' : 'none' }}
+          >
+            {text}
+          </span>
         </div>
-        {i.details && <small>{i.details}</small>}
+        {!editing && i.details && <small title={i.details}>{i.details}</small>}
       </div>
     )
-  else
+  } else
     content = (
       <>
         {type !== 'text' &&
@@ -689,7 +700,7 @@ export function Artwork({
       compact={i !== original.get(i.id)}
       hot={focus?.rows.get(i.id)}
       light={board.light}
-      editing={interactive && board.edit?.id === i.id}
+      editing={interactive && board.edit?.id === i.id && !board.edit.card}
       cell={interactive && board.selection[0] === i.id ? board.cell : undefined}
       rangeEnd={interactive && board.selection[0] === i.id ? board.rangeEnd : undefined}
     />
