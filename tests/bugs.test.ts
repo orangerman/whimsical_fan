@@ -128,6 +128,26 @@ test('Board search matches descriptions and cURL without sending full reports in
   assert.equal((await send(search, { term: 1 })).status, 400)
 })
 
+test('Only a standalone #number searches by exact issue ID', async (t) => {
+  const { url, headers, post } = await fixture(t)
+  await post({ report: { title: '目标' } })
+  await post({ report: { title: '关联 BUG-1', description: '参见 #1' } })
+  for (let id = 3; id <= 10; id++) await post({ report: { title: '其他问题' } })
+
+  async function matches(term: string) {
+    const response = await fetch(url + '/boards/1/search', {
+      method: 'POST', headers, body: JSON.stringify({ term }),
+    })
+    const { bugs } = await response.json()
+    return bugs.filter(bug => bug.matches).map(bug => bug.id)
+  }
+  assert.deepEqual(await matches(' #1 '), [1])
+  assert.deepEqual(await matches('#10'), [10])
+  assert.deepEqual(await matches('#0'), [])
+  assert.deepEqual(await matches('BUG-1'), [10, 2, 1])
+  assert.deepEqual(await matches('参见 #1'), [2])
+})
+
 test('Bug queue isolates projects and rejects stale reports, competing claims and unverified completions', async (t) => {
   const { folder, url, headers, post, list, call } = await fixture(t)
   const report = {
