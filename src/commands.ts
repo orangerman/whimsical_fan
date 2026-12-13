@@ -271,6 +271,7 @@ export const shortcut = (name: string) =>
 let previousKey = '',
   previousTime = 0
 function keydown(e: KeyboardEvent) {
+  if (workspace.bugBoard) return
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's' && workspace.folder) {
     e.preventDefault()
     commitEditor()
@@ -501,6 +502,7 @@ function keydown(e: KeyboardEvent) {
 }
 let copyId = ''
 function toClipboard(e: ClipboardEvent) {
+  if (workspace.bugBoard) return
   if (b.presentation >= 0 || isTyping(e.target) || !b.selection.length || !e.clipboardData) return
   const range = b.range
   if (b.current?.cells && range) {
@@ -528,6 +530,7 @@ function toClipboard(e: ClipboardEvent) {
   if (e.type === 'cut') b.delete()
 }
 function paste(e: ClipboardEvent) {
+  if (workspace.bugBoard) return
   if (b.presentation >= 0 || !e.clipboardData) return
   if (isTyping(e.target)) {
     if (b.edit && e.clipboardData.files.length && (b.cell || b.current?.type === 'mind')) {

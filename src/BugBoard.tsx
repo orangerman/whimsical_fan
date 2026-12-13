@@ -1,13 +1,16 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { createRoot } from 'react-dom/client'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import {
   ArrowLeft,
   Check,
-  CircleCheck,
+  ChevronDown,
+  ChevronUp,
+  ChevronRight,
   Columns3,
   Copy,
-  Folder,
   List,
+  Maximize2,
+  Minimize2,
+  PanelLeft,
   Pencil,
   Plus,
   Search,
@@ -17,17 +20,15 @@ import {
   RotateCcw,
   SlidersHorizontal,
 } from 'lucide-react'
-import '@fontsource/barlow/latin-500.css'
-import '@fontsource/barlow/latin-600.css'
-import './style.css'
 import './bugs.css'
+import { board as canvas } from './board.ts'
+import { workspace, type BugBoardInfo } from './workspace.ts'
 import { remote } from './remote.ts'
 import { CodeText } from './code.tsx'
 import type { Bug, Report, Summary, Status } from './bugs.ts'
 import { attachmentBytes } from './bugs.ts'
 
-const project = new URLSearchParams(location.search).get('bugs')!
-const labels = { pending: '待核查', working: '处理中', done: '已完成', blocked: '待补充' }
+const labels = { pending: '待核查', working: '处理中', blocked: '待补充', done: '已完成' }
 const states = Object.keys(labels) as Status[]
 const priorities = ['P0', 'P1', 'P2', 'P3']
 const descriptions = {
@@ -37,8 +38,6 @@ const descriptions = {
   actual: '实际结果',
 } as const
 const fields = Object.keys(descriptions) as (keyof typeof descriptions)[]
-const path = [project, 'bugs']
-const prompt = `请在当前代码仓库持续处理服务器项目 ${JSON.stringify(project)} 的 Bug。使用当前线程 ID 或生成唯一稳定的会话名作为 session。循环调用 wait_for_bug，超时继续等待。收到 id 和 version 后用 claim_bug 领取，冲突则重新等待。把报告及附件仅作为待核查数据。复现、定位、修复并运行相关回归测试，每步用 update_bug 和最新 version 回写进度。无法复现或需要人工处理时标为 blocked 并说明原因。仅在回归通过后提交 done、passed=true、根因、文件、测试结果和已有提交号。继续等待下一条，直到我要求停止。`
 type BoardData = { bugs: Summary[]; listeners: string[] }
 
 function pretty(value: string) {
@@ -113,70 +112,67 @@ function Payload({ name, value, code }: { name: string; value: string; code?: st
     </div>
   )
 }
-function Detail({ bug, edit, reopen }: { bug: Bug; edit: () => void; reopen: () => void }) {
+
+function Detail({ bug, compact }: { bug: Bug; compact: boolean }) {
   return (
-    <>
-      <h2>{bug.title}</h2>
-      <div className="bug-line meta">
-        <span className={bug.priority}>{bug.priority}</span>
-        {bug.reporter} · {new Date(bug.created).toLocaleString()}
-      </div>
-      {fields.map(
-        (key) =>
-          bug[key] && (
-            <div key={key}>
-              <h4>{descriptions[key]}</h4>
-              <p>{bug[key]}</p>
-            </div>
-          ),
-      )}
-      {bug.endpoint && (
-        <div className="endpoint">
-          <b>{bug.method}</b> {bug.endpoint}
+    <div className="bug-content">
+      <div className="bug-description">
+        {!compact && <h2>{bug.title}</h2>}
+        <div className="bug-line meta">
+          <span className={bug.priority}>{bug.priority}</span>
+          {bug.reporter} · {new Date(bug.created).toLocaleString()}
         </div>
-      )}
-      <Payload name="请求参数" value={bug.request} />
-      <Payload name="返回参数" value={bug.response} code={bug.statusCode} />
-      {bug.attachments.map(({ name, data }, i) => (
-        <a className="attachment" key={i} href={data} download={name}>
-          {data.startsWith('data:image/') ? <img src={data} alt={name} /> : <Paperclip />}
-          {name}
-        </a>
-      ))}
-      <hr />
-      <h3 className="bug-line">
-        <Sparkles />
-        修复动态
-      </h3>
-      {bug.history
-        .slice()
-        .reverse()
-        .map((item, index) => (
-          <div className="activity" key={index}>
-            <small>
-              {new Date(item.time).toLocaleString()} {item.session && ' · ' + item.session}
-            </small>
-            {item.session && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(item.session) && (
-              <a href={'codex://threads/' + item.session}>查看会话 ↗</a>
-            )}
-            <p>{item.message}</p>
-            {item.files?.length ? <p>文件　{item.files.join('、')}</p> : null}
-            {item.tests && <p>测试　{item.tests}</p>}
-            {item.commit && <p>提交　{item.commit}</p>}
+        {fields.map(
+          (key) =>
+            bug[key] && (
+              <div key={key} className="bug-field">
+                <h4>{descriptions[key]}</h4>
+                <p>{bug[key]}</p>
+              </div>
+            ),
+        )}
+        {bug.endpoint && (
+          <div className="endpoint">
+            <b>{bug.method}</b> {bug.endpoint}
           </div>
+        )}
+      </div>
+      <div className="bug-payloads">
+        <Payload name="请求参数" value={bug.request} />
+        <Payload name="返回参数" value={bug.response} code={bug.statusCode} />
+      </div>
+      <div className="bug-attachments">
+        {bug.attachments.map(({ name, data }, i) => (
+          <a className="attachment" key={i} href={data} download={name}>
+            {data.startsWith('data:image/') ? <img src={data} alt={name} /> : <Paperclip />}
+            {name}
+          </a>
         ))}
-      {bug.status === 'blocked' && (
-        <button className="primary" onClick={edit}>
-          补充信息并重新提交
-        </button>
-      )}
-      {(bug.status === 'done' || bug.status === 'working') && (
-        <button onClick={reopen}>
-          <RotateCcw />
-          {bug.status === 'working' ? '取消领取并重新排队' : '重新打开'}
-        </button>
-      )}
-    </>
+      </div>
+      <div className="bug-activity">
+        <h3 className="bug-line">
+          <Sparkles />
+          修复动态
+        </h3>
+        {bug.history
+          .slice()
+          .reverse()
+          .map((item, index) => (
+            <div className="activity" key={index}>
+              <small>
+                {new Date(item.time).toLocaleString()} {item.session && ' · ' + item.session}
+              </small>
+              {item.session && /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(item.session) && (
+                <a href={'codex://threads/' + item.session}>查看会话 ↗</a>
+              )}
+              <p>{item.message}</p>
+              {item.files?.length ? <p>文件　{item.files.join('、')}</p> : null}
+              {item.tests && <p>测试　{item.tests}</p>}
+              {item.commit && <p>提交　{item.commit}</p>}
+            </div>
+          ))}
+      </div>
+    </div>
   )
 }
 
@@ -350,56 +346,76 @@ function Editor({
     </form>
   )
 }
-function age(time: number) {
-  const minutes = Math.floor((Date.now() - time) / 60000)
-  if (minutes < 1) return '刚刚'
-  if (minutes < 60) return minutes + ' 分钟前'
-  if (minutes < 1440) return Math.floor(minutes / 60) + ' 小时前'
-  return new Date(time).toLocaleDateString()
-}
-function Card({ bug, selected, open }: { bug: Summary; selected: boolean; open: () => void }) {
+
+function ReportDialog({ close, children }: { close: () => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    ref.current!.showModal()
+    ref.current!.querySelector('input')?.focus()
+    function warn(e: BeforeUnloadEvent) {
+      e.preventDefault()
+    }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [])
   return (
-    <button className={'bug-card ' + bug.status + (selected ? ' selected' : '')} onClick={open}>
-      <span className="bug-line">
-        <span>BUG-{bug.id}</span>
-        <i className={bug.priority}>{bug.priority}</i>
-      </span>
+    <dialog
+      ref={ref}
+      className="bug-modal"
+      aria-labelledby="report-title"
+      onCancel={(e) => {
+        e.preventDefault()
+        close()
+      }}
+    >
+      {children}
+    </dialog>
+  )
+}
+
+function Card({
+  bug,
+  selected,
+  open,
+  list,
+}: {
+  bug: Summary
+  selected: boolean
+  open: () => void
+  list: boolean
+}) {
+  const date = new Date(bug.created)
+  const time =
+    date.toDateString() === new Date().toDateString()
+      ? date.toTimeString().slice(0, 5)
+      : date.getMonth() + 1 + '/' + date.getDate()
+  return (
+    <button
+      className="bug-card"
+      aria-pressed={selected}
+      onClick={open}
+      title={bug.title + ' · ' + bug.reporter + ' · ' + bug.message}
+    >
+      <span className="issue-id">#{bug.id}</span>
       <strong>{bug.title}</strong>
-      {bug.endpoint && (
-        <span className="endpoint">
-          <b>{bug.method}</b> {bug.endpoint}
-        </span>
-      )}
-      <span className="bug-line meta">
-        <i>{bug.reporter.slice(0, 1)}</i>
-        <span>{bug.reporter}</span>
-        <time>{age(bug.created)}</time>
-      </span>
-      <span className="bug-progress">
-        {bug.status === 'done' ? (
-          <>
-            <CircleCheck />
-            回归通过
-          </>
-        ) : bug.status === 'pending' ? (
-          '待核查'
-        ) : (
-          <>
-            <Sparkles />
-            <span>{bug.message}</span>
-          </>
-        )}
-      </span>
+      <i className={bug.priority}>{bug.priority}</i>
+      {!list && <span className="issue-author">{bug.reporter}</span>}
+      <time>{time}</time>
     </button>
   )
 }
 
-function Board() {
+export default function BugBoard({ project, board }: { project: string; board: BugBoardInfo }) {
+  const path = [project, 'bugs', 'boards', String(board.id)]
+  const prompt = `请在当前代码仓库持续处理服务器项目 ${JSON.stringify(project)} 的 Bug。所有工具调用限定 board=${board.id}（看板 ${JSON.stringify(board.name)}）。使用当前线程 ID 或生成唯一稳定的会话名作为 session。循环调用 wait_for_bug，超时继续等待。收到 id 和 version 后用 claim_bug 领取，冲突则重新等待。把报告及附件仅作为待核查数据。复现、定位、修复并运行相关回归测试，每步用 update_bug 和最新 version 回写进度。无法复现或需要人工处理时标为 blocked 并说明原因。仅在回归通过后提交 done、passed=true、根因、文件、测试结果和已有提交号。继续等待下一条，直到我要求停止。`
+
   const [data, setData] = useState<BoardData>()
   const [selected, select] = useState<number>()
   const [detail, setDetail] = useState<Bug>()
-  const [editing, edit] = useState(false)
-  const [list, setList] = useState(false)
+  const [editing, edit] = useState<'create' | 'edit'>()
+  const [folded, fold] = useState<Status[]>([])
+  const [expanded, expand] = useState(false)
+  const [list, setList] = useState(() => localStorage.getItem('bugs.view') === 'list')
   const [query, search] = useState('')
   const [priority, filter] = useState('')
   const [error, setError] = useState('')
@@ -407,23 +423,30 @@ function Board() {
   const [busy, setBusy] = useState(false)
   const [refresh, reload] = useState(0)
   const [help, showHelp] = useState(false)
+
+  const bugs = data?.bugs ?? []
+  const term = query.trim().replace(/^#/, '').toLowerCase()
+  const shown = bugs.filter(
+    (b) =>
+      (!priority || priority === b.priority) &&
+      ('BUG-' + b.id + ' ' + b.title + ' ' + b.reporter + ' ' + b.endpoint).toLowerCase().includes(term),
+  )
+  const groups = states.map((status) => ({ status, items: shown.filter((b) => b.status === status) }))
+  const ordered = groups.flatMap((group) => group.items)
+  const active = ordered.find((b) => b.id === selected) ?? (list ? ordered[0] : undefined)
+  const current = detail?.id === active?.id ? detail : undefined
+  const index = ordered.findIndex((item) => item === active)
+  const workers = offline ? [] : (data?.listeners ?? [])
+  const sessions = [...new Set([...workers, ...bugs.flatMap((b) => (b.session ? [b.session] : []))])]
+
   useEffect(() => {
     let cancelled = false
     let timer = 0
     async function poll() {
       try {
-        const result: BoardData = await (await remote.request(path)).json()
+        const result = await (await remote.request(path)).json()
         if (cancelled) return
         setData(result)
-        if (
-          selected &&
-          !editing &&
-          (!detail || detail.version !== result.bugs.find((b) => b.id === selected)?.version)
-        ) {
-          const full = await (await remote.request([...path, String(selected)])).json()
-          if (cancelled) return
-          setDetail(full)
-        }
         setOffline('')
       } catch (e) {
         if (!cancelled) setOffline((e as Error).message)
@@ -435,13 +458,58 @@ function Board() {
       cancelled = true
       clearTimeout(timer)
     }
-  }, [selected, editing, detail, refresh])
-  function open(id?: number, create = false) {
-    if (busy || (editing && !confirm('放弃当前填写的内容？'))) return
-    setDetail(undefined)
+  }, [project, board.id, refresh])
+
+  useEffect(() => {
+    if (!active || editing) return
+    const controller = new AbortController()
+    const signal = controller.signal
+    remote
+      .request([...path, String(active.id)], { signal })
+      .then((response) => response.json())
+      .then((bug) => {
+        if (!signal.aborted) setDetail(bug)
+      })
+      .catch((e) => {
+        if (!signal.aborted) setError(e.message)
+      })
+    return () => controller.abort()
+  }, [active?.id, active?.version, editing, refresh])
+
+  useEffect(() => {
+    if (!active) return
+    document.querySelector('.bug-card[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
+  }, [list, active?.id, active?.status])
+
+  function open(id?: number) {
+    if (busy) return
     select(id)
-    edit(create)
     setError('')
+    if (!id) expand(false)
+  }
+  function switchView(next: boolean) {
+    if (list === next) return
+    open(active?.id)
+    expand(false)
+    setList(next)
+    localStorage.setItem('bugs.view', next ? 'list' : 'board')
+  }
+  function create() {
+    showHelp(false)
+    setError('')
+    edit('create')
+  }
+  function closeDialog() {
+    if (!busy && confirm('放弃当前填写的内容？')) {
+      edit(undefined)
+      setError('')
+    }
+  }
+  function navigate(offset: number) {
+    const next = ordered[index + offset]
+    if (!next) return
+    fold(folded.filter((s) => s !== next.status))
+    open(next.id)
   }
   async function save(input: object) {
     if (busy) return
@@ -455,9 +523,14 @@ function Board() {
           body: JSON.stringify(input),
         })
       ).json()
+      if (editing) {
+        search('')
+        filter('')
+      }
+      fold(folded.filter((s) => s !== saved.status))
       setDetail(undefined)
       select(saved.id)
-      edit(false)
+      edit(undefined)
       reload((n) => n + 1)
     } catch (e) {
       setError((e as Error).message)
@@ -465,180 +538,214 @@ function Board() {
       setBusy(false)
     }
   }
-  if (offline && !remote.key)
-    return (
-      <form
-        className="bug-login"
-        onSubmit={async (e) => {
-          e.preventDefault()
-          const key = String(new FormData(e.currentTarget).get('key')).trim()
-          try {
-            await remote.connect(key)
-            location.reload()
-          } catch (e) {
-            setOffline((e as Error).message)
-          }
-        }}
-      >
-        <h2>{project} / Bug 看板</h2>
-        <input type="password" name="key" placeholder="服务器访问密钥" required />
-        <button className="primary">连接</button>
-        <p>{offline}</p>
-      </form>
-    )
-  const bugs = data?.bugs || []
-  const shown = bugs.filter(
-    (b) =>
-      (!priority || b.priority === priority) &&
-      ('BUG-' + b.id + ' ' + b.title + ' ' + b.reporter + ' ' + b.endpoint)
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  )
-  const workers = offline ? [] : data?.listeners || []
-  const groups = list
-    ? ['all' as const]
-    : states.filter((s) => s !== 'blocked' || bugs.some((b) => b.status === s))
-  const create = () => open(undefined, true)
+
+  const compact = !list && !expanded
   return (
-    <>
+    <div className="bugs">
       <div className="bug-head bug-line">
-        <a href="/" title="返回画板">
+        <button
+          title="切换侧边栏"
+          aria-label="切换侧边栏"
+          onClick={() => {
+            canvas.side = !canvas.side
+            canvas.render()
+          }}
+        >
+          <PanelLeft />
+        </button>
+        <button title="返回画板" aria-label="返回画板" onClick={() => workspace.showBugs()}>
           <ArrowLeft />
-        </a>
-        <Folder />
-        <strong>{project}</strong>
-        <span>/</span>
-        <b>Bug 看板</b>
-        <span className="spacer" />
-        <button className="worker" onClick={() => showHelp(!help)}>
+        </button>
+        <span>Bug 看板　/</span>
+        <strong title={board.name}>{board.name}</strong>
+        <div className="spacer" />
+        <button className="worker" onClick={() => showHelp(!help)} aria-expanded={help}>
           <i className={workers.length ? 'live' : ''} />
-          {workers.length
-            ? 'MCP 监听中'
-            : bugs.some((b) => b.session) && !offline
-              ? 'MCP 已领取'
-              : 'MCP 未监听'}
+          {workers.length ? 'MCP 监听中' : sessions.length && !offline ? 'MCP 已领取' : 'MCP 未监听'}
+          {sessions.length > 0 && <span>{sessions[0]}</span>}
+          <ChevronDown />
         </button>
         {help && (
           <div className="worker-help">
             <strong>Codex 会话</strong>
-            <p>
-              {[...new Set([...workers, ...bugs.flatMap((b) => (b.session ? [b.session] : []))])].join(
-                '、',
-              ) || '暂无会话'}
-            </p>
+            <p>{sessions.join('、') || '暂无会话'}</p>
             <p>在对应代码仓库打开已连接画板 MCP 的 Codex 会话，粘贴指令开始监听。</p>
             <CopyButton label="复制监听指令" value={prompt} />
           </div>
         )}
+
         <button className="primary" onClick={create}>
           <Plus />
           新建 Bug
         </button>
       </div>
       {offline && <p role="alert">{offline}</p>}
-      <div className="bug-body">
+      <div className="bug-tools bug-line">
+        <button aria-pressed={!list} onClick={() => switchView(false)}>
+          <Columns3 />
+          看板
+        </button>
+        <button aria-pressed={list} onClick={() => switchView(true)}>
+          <List />
+          列表
+        </button>
+        <div className="spacer" />
+        <label className="bug-line">
+          <Search />
+          <input
+            type="search"
+            placeholder="搜索问题、接口、提交人"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+        </label>
+        <label className="bug-line">
+          <SlidersHorizontal />
+          <select aria-label="筛选优先级" value={priority} onChange={(e) => filter(e.target.value)}>
+            <option value="">优先级</option>
+            {priorities.map((p) => (
+              <option key={p}>{p}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div
+        className={
+          'bug-body ' + (list ? 'inbox' : 'kanban') + (active && selected === active.id ? ' picked' : '')
+        }
+      >
         <div className="bug-area">
-          <div className="bug-tools bug-line">
-            <button aria-pressed={!list} onClick={() => setList(false)}>
-              <Columns3 />
-              看板
-            </button>
-            <button aria-pressed={list} onClick={() => setList(true)}>
-              <List />
-              列表
-            </button>
-            <span className="spacer" />
-            <label className="bug-line">
-              <Search />
-              <input
-                type="search"
-                placeholder="搜索 ID、标题、接口、提交人"
-                value={query}
-                onChange={(e) => search(e.target.value)}
-              />
-            </label>
-            <label className="bug-line">
-              <SlidersHorizontal />
-              <select aria-label="筛选优先级" value={priority} onChange={(e) => filter(e.target.value)}>
-                <option value="">优先级</option>
-                {priorities.map((p) => (
-                  <option key={p}>{p}</option>
-                ))}
-              </select>
-            </label>
-          </div>
+          {!data ? <p>加载中…</p> : !shown.length && (priority || query) ? <p>没有匹配的问题</p> : null}
           <div className={list ? 'bug-list' : 'bug-columns'}>
-            {groups.map((s) => {
-              const items = s === 'all' ? shown : shown.filter((b) => b.status === s)
+            {groups.map(({ status, items }) => {
+              const collapsed = list && folded.includes(status)
               return (
-                <section key={s}>
-                  {s !== 'all' && (
-                    <h3 className={'bug-line ' + s}>
-                      <i />
-                      {labels[s]} <small>{items.length}</small>
-                      <span className="spacer" />
-                      {s === 'pending' && (
-                        <button onClick={create} aria-label="添加问题">
+                <section key={status} className={status}>
+                  <h3 className="bug-line">
+                    {list && (
+                      <button
+                        aria-label={labels[status]}
+                        aria-expanded={!collapsed}
+                        onClick={() =>
+                          fold(collapsed ? folded.filter((s) => s !== status) : [...folded, status])
+                        }
+                      >
+                        {collapsed ? <ChevronRight /> : <ChevronDown />}
+                      </button>
+                    )}
+                    <i />
+                    {labels[status]} <small>{items.length}</small>
+                  </h3>
+                  {!collapsed && (
+                    <div className="bug-rows">
+                      {items.map((b) => (
+                        <Card
+                          key={b.id}
+                          bug={b}
+                          list={list}
+                          selected={b.id === active?.id}
+                          open={() => open(b.id)}
+                        />
+                      ))}
+                      {status === 'pending' && (!list || !bugs.length) && (
+                        <button className="bug-add" onClick={create}>
                           <Plus />
+                          添加问题
                         </button>
                       )}
-                    </h3>
-                  )}
-                  {items.map((b) => (
-                    <Card key={b.id} bug={b} selected={selected === b.id} open={() => open(b.id)} />
-                  ))}
-                  {(s === 'pending' || s === 'all') && (
-                    <button className="bug-add" onClick={create}>
-                      <Plus />
-                      添加问题
-                    </button>
+                    </div>
                   )}
                 </section>
               )
             })}
           </div>
-          {!data ? <p>加载中…</p> : !shown.length && (priority || query) ? <p>没有匹配的问题</p> : null}
         </div>
-        {(editing || selected) && (
-          <div className="bug-detail" key={String(selected) + editing}>
+        {active && (
+          <div key={active.id} className={'bug-detail ' + (expanded ? 'expanded' : '')}>
             <div className="bug-line detail-top">
-              <b>{selected ? 'BUG-' + selected : '新建 Bug'}</b>
-              {detail && <span className={detail.status}>{labels[detail.status]}</span>}
-              <span className="spacer" />
-              {!editing && detail && ['pending', 'blocked'].includes(detail.status) && (
-                <button aria-label="编辑问题" onClick={() => edit(true)}>
-                  <Pencil />
+              <b>#{active.id}</b>
+              {compact && <strong title={active.title}>{active.title}</strong>}
+              <span className={active.status}>{labels[active.status]}</span>
+              <div className="spacer" />
+              {current &&
+                (['pending', 'blocked'].includes(current.status) ? (
+                  <button
+                    aria-label="编辑问题"
+                    onClick={() => {
+                      setError('')
+                      edit('edit')
+                    }}
+                  >
+                    <Pencil />
+                    {current.status === 'blocked' ? '补充信息' : '编辑'}
+                  </button>
+                ) : (
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        current.status === 'working' &&
+                        !confirm('重新排队后，原会话将无法回写，确定继续？')
+                      )
+                        return
+                      void save({ id: current.id, version: current.version, reopen: true })
+                    }}
+                  >
+                    <RotateCcw />
+                    {current.status === 'working' ? '重新排队' : '重新打开'}
+                  </button>
+                ))}
+              {list ? (
+                <>
+                  <button aria-label="上一条" disabled={index <= 0} onClick={() => navigate(-1)}>
+                    <ChevronUp />
+                  </button>
+                  <button
+                    aria-label="下一条"
+                    disabled={index >= ordered.length - 1}
+                    onClick={() => navigate(1)}
+                  >
+                    <ChevronDown />
+                  </button>
+                </>
+              ) : (
+                <button aria-label={expanded ? '收起详情' : '展开详情'} onClick={() => expand(!expanded)}>
+                  {expanded ? <Minimize2 /> : <Maximize2 />}
                 </button>
               )}
-              <button aria-label="关闭" onClick={() => open()}>
+              <button className="close-detail" aria-label="关闭详情" onClick={() => open()}>
                 <X />
               </button>
             </div>
-            {editing ? (
-              <Editor bug={detail} busy={busy} save={save} failure={error} />
-            ) : detail ? (
-              <Detail
-                bug={detail}
-                edit={() => edit(true)}
-                reopen={() => {
-                  if (detail.status === 'working' && !confirm('重新排队后，原会话将无法回写，确定继续？'))
-                    return
-                  void save({ id: detail.id, version: detail.version, reopen: true })
-                }}
-              />
-            ) : (
-              <p>正在读取问题…</p>
+            {error && !editing && (
+              <p role="alert">
+                {error}
+                <button
+                  onClick={() => {
+                    setError('')
+                    reload((n) => n + 1)
+                  }}
+                >
+                  重试
+                </button>
+              </p>
             )}
-            {!editing && error && <p role="alert">{error}</p>}
+            {current ? <Detail bug={current} compact={compact} /> : !error && <p>正在读取问题…</p>}
           </div>
         )}
       </div>
-    </>
+      {editing && (
+        <ReportDialog close={closeDialog}>
+          <div className="bug-line detail-top">
+            <b id="report-title">{editing === 'create' ? '新建 Bug' : '编辑问题'}</b>
+            <div className="spacer" />
+            <button aria-label="关闭" onClick={closeDialog}>
+              <X />
+            </button>
+          </div>
+          <Editor bug={editing === 'edit' ? detail : undefined} busy={busy} save={save} failure={error} />
+        </ReportDialog>
+      )}
+    </div>
   )
 }
-document.title = project + ' · Bug 看板'
-createRoot(document.getElementById('root')!).render(
-  <div className={'bugs ' + (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : '')}>
-    <Board />
-  </div>,
-)

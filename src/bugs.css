@@ -1,15 +1,28 @@
+.bug-workspace aside {
+  width: 232px;
+  flex: none;
+}
+.bug-workspace .board-file.chosen {
+  background: color-mix(in srgb, var(--active) 28%, var(--header));
+  color: var(--blue);
+}
+.bug-workspace .board-file:not(:hover, :focus-within, .chosen) button:last-child {
+  opacity: 0;
+}
 .bugs {
   --green: #65da98;
   --card: color-mix(in srgb, var(--header) 66%, var(--panel));
   --line: color-mix(in srgb, var(--border) 74%, var(--header));
   background: radial-gradient(var(--major) 0.9px, transparent 1px) 0 0/18px 18px var(--canvas);
   height: 100%;
+  container-type: inline-size;
+  --accent: #8036db;
   display: flex;
   flex-direction: column;
   color: var(--fg);
   line-height: 1.5;
 }
-.bugs.light {
+.light .bugs {
   --green: #158448;
   --blue: #2265b3;
 }
@@ -35,31 +48,38 @@
   gap: 10px;
   min-width: 0;
 }
-.bug-head {
-  padding: 12px 22px;
-  background: var(--header);
-  border-bottom: 1px solid var(--line);
-  font-size: 16px;
+
+.bug-head,
+.bug-tools {
   position: relative;
+  padding: 0 14px;
+  height: 48px;
+  flex: none;
+  border-bottom: 1px solid var(--line);
+  background: var(--header);
+}
+.bug-head {
+  font-size: 15px;
   z-index: 3;
 }
-.bug-head a {
-  padding: 6px;
+.bug-head > span,
+.bug-head > button:not(.primary) {
   color: var(--sub);
 }
 .bug-head strong,
-.bug-card .meta span,
-.bug-progress span,
-.bug-card .endpoint {
+.worker span,
+.bug-card strong,
+.bug-card .issue-author,
+.detail-top strong {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.bug-head b {
-  white-space: nowrap;
-}
 .bug-head button {
   font-size: 14px;
+}
+.worker span {
+  max-width: 110px;
 }
 .worker i {
   height: 8px;
@@ -94,18 +114,16 @@
   gap: 0;
   position: relative;
 }
+
 .bug-area {
-  flex: 1;
+  min-height: 0;
   min-width: 0;
+  flex: 1;
   overflow: auto;
-  padding: 0 22px 24px;
 }
 .bug-tools {
-  height: 74px;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: linear-gradient(var(--canvas) 72%, transparent);
+  background: var(--canvas);
+  height: 44px;
 }
 .bug-tools button {
   border-radius: 0;
@@ -118,8 +136,7 @@
   color: var(--blue);
 }
 .bug-tools label,
-.report :is(input, textarea, select),
-.bug-login input {
+.report :is(input, textarea, select) {
   border: 1px solid var(--line);
   border-radius: 7px;
   background: var(--field);
@@ -128,7 +145,8 @@
 .bug-tools label {
   color: var(--sub);
   gap: 6px;
-  min-height: 37px;
+  min-height: 30px;
+  padding: 4px 8px;
   background: var(--header);
 }
 .bug-tools input {
@@ -138,31 +156,55 @@
   background: var(--panel);
 }
 .bugs select,
-summary {
+.bugs summary {
   cursor: pointer;
 }
+
+.kanban {
+  flex-direction: column;
+}
 .bug-columns {
-  display: flex;
-  gap: 16px;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(172px, 1fr));
+  height: 100%;
+  gap: 10px;
+  padding: 12px;
+  min-width: 742px;
 }
 .bug-columns section {
-  flex: 1;
-  min-width: 230px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  overflow: hidden;
+  background: color-mix(in srgb, var(--header) 45%, transparent);
 }
-.bug-columns h3 {
-  margin: 0 0 15px;
-  padding: 0 4px;
-  min-height: 30px;
+.bug-columns .bug-rows {
+  overflow: auto;
+  padding: 8px;
 }
-.bug-columns h3 i {
-  width: 14px;
-  height: 14px;
-  border: 4px solid var(--state);
+.bug-body h3 {
+  margin: 0;
+  font-size: 14px;
+}
+.bug-area h3 {
+  background: var(--header);
+  padding: 0 12px;
+  height: 39px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+.bug-area h3 i {
+  width: 12px;
+  height: 12px;
+  border: 3px solid var(--state);
   border-radius: 50%;
 }
-.bug-columns small {
+.bug-area h3 small {
   color: var(--sub);
   font-weight: 500;
+  font-size: 13px;
 }
 .bugs .pending {
   --state: var(--muted);
@@ -176,38 +218,80 @@ summary {
 .bugs .blocked {
   --state: #ec9e41;
 }
+
 .bug-card {
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  text-align: left;
-  white-space: normal;
-  gap: 13px;
-  padding: 16px;
-  margin: 0 0 13px;
   width: 100%;
+  display: grid;
+  text-align: left;
+  align-items: center;
+  gap: 2px 8px;
+  color: var(--sub);
+  font-size: 12px;
+}
+.bug-columns .bug-card {
+  grid-template-columns: auto 1fr auto;
+  padding: 7px 10px;
+  border-radius: 7px;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 11px;
-  box-shadow: 0 2px 5px #0001;
-  color: var(--sub);
+  margin-bottom: 7px;
+}
+.bug-card strong {
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+.bug-columns .bug-card strong {
+  grid-column: 1/3;
+  grid-row: 1;
+}
+.bug-columns .bug-card i {
+  grid-row: 1;
+  grid-column: 3;
+  justify-self: end;
 }
 .bug-card:hover {
   background: var(--panel);
 }
-.bug-card.selected {
-  border-color: var(--active);
-  box-shadow: inset 0 0 0 1px var(--active);
-  background: color-mix(in srgb, var(--active) 18%, var(--header));
+.bug-card[aria-pressed='true'] {
+  box-shadow: inset 0 0 0 1.5px var(--active);
+  background: color-mix(in srgb, var(--active) 23%, var(--header));
 }
-.bug-card strong {
-  font-size: 16px;
-  color: var(--fg);
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+.bugs .bug-add {
+  border: 1px dashed var(--border);
+  color: var(--sub);
+  height: 32px;
+  width: 100%;
+  border-radius: 7px;
+}
+.inbox .bug-area {
+  flex: 0 0 clamp(300px, 36%, 500px);
+  background: var(--canvas);
+  border-right: 1px solid var(--line);
+}
+.bug-list h3 {
+  padding-left: 4px;
+  gap: 6px;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+.bug-list .bug-card {
+  grid-template-columns: 46px minmax(0, 1fr) auto 37px;
+  height: 37px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  scroll-margin-top: 40px;
+}
+.bug-list .bug-card strong {
+  font-weight: 500;
+}
+.bug-list .bug-card[aria-pressed='true'] {
+  box-shadow: inset 3px 0 var(--active);
+}
+.bug-list time {
+  text-align: right;
 }
 .bug-card i,
 .bug-detail .meta span,
@@ -219,17 +303,14 @@ summary {
   border-radius: 5px;
   background: color-mix(in srgb, currentColor 14%, transparent);
 }
-.bug-card > .bug-line:first-child {
-  justify-content: space-between;
-  font-size: 13px;
-}
+
 .bugs .P0,
 .bugs .P1,
 .bugs [role='alert'],
 .payload code {
   color: #ff918e;
 }
-.bugs.light :is(.P0, .P1, [role='alert']),
+.light .bugs :is(.P0, .P1, [role='alert']),
 .light .payload code {
   color: #b52d28;
 }
@@ -248,20 +329,7 @@ summary {
   font-size: 13px;
   gap: 8px;
 }
-.meta time {
-  color: var(--muted);
-  white-space: nowrap;
-}
-.meta i {
-  border-radius: 50%;
-  color: var(--blue);
-  display: grid;
-  place-items: center;
-  width: 25px;
-  height: 25px;
-  flex: none;
-  padding: 0;
-}
+
 .endpoint {
   font: 13px/1.6 monospace;
   overflow-wrap: anywhere;
@@ -272,75 +340,119 @@ summary {
   padding: 3px 6px;
   border-radius: 4px;
 }
-.bug-progress {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  border-top: 1px solid var(--line);
-  padding-top: 11px;
-  color: var(--state);
+
+.bug-detail,
+.bug-modal {
   min-width: 0;
-}
-.bug-columns .pending .bug-progress {
-  display: none;
-}
-.bugs .bug-add {
-  border: 1px dashed var(--border);
-  color: var(--sub);
-  height: 42px;
-  width: 100%;
-  border-radius: 9px;
-}
-.bug-list .bug-card {
-  display: grid;
-  grid-template-columns: 118px 2fr 1fr 1fr;
-  gap: 15px;
-  align-items: center;
-}
-.bug-list .bug-progress {
-  border: 0;
-  padding: 0;
-}
-.bug-list .endpoint {
-  display: none;
-}
-.bug-detail {
-  width: clamp(380px, 32%, 640px);
+  color: var(--fg);
   background: var(--header);
-  border-left: 1px solid var(--line);
-  padding: 0 22px 28px;
+  padding: 0 20px 16px;
   overflow: auto;
   user-select: text;
   overflow-wrap: anywhere;
 }
+.inbox .bug-detail {
+  flex: 1;
+}
+.kanban .bug-detail {
+  height: clamp(205px, 34%, 420px);
+  border-top: 1px solid var(--border);
+}
+.kanban .expanded {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  z-index: 2;
+}
 .detail-top {
   position: sticky;
   top: 0;
-  padding: 15px 0;
+  z-index: 1;
+  min-height: 44px;
   background: var(--header);
   color: var(--sub);
-  z-index: 1;
+  border-bottom: 1px solid var(--line);
+  gap: 7px;
 }
-.detail-top span:not(.spacer) {
+.detail-top strong {
+  color: var(--fg);
+  font-size: 15px;
+}
+.detail-top > span {
   color: var(--state);
+  white-space: nowrap;
+  font-size: 12px;
 }
-.bug-detail h2 {
-  margin: 0 0 12px;
-  font-size: 22px;
+.detail-top button {
+  font-size: 13px;
 }
-.bug-detail h4 {
-  margin: 16px 0 5px;
+.inbox .close-detail {
+  display: none;
+}
+.bug-content {
+  padding-top: 12px;
+}
+.bug-content h2 {
+  margin: 0 0 6px;
+  font-size: 20px;
+}
+.bug-field h4 {
+  margin: 10px 0 0;
 }
 .bug-detail p,
 .worker-help p {
-  margin: 6px 0 14px;
+  margin: 4px 0 9px;
   white-space: pre-wrap;
 }
-.bug-detail hr {
-  margin-top: 21px;
+.bug-description .endpoint {
+  margin: 12px 0;
+}
+.bug-payloads {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.bug-activity h3 {
+  margin: 12px 0 8px;
+}
+.bug-activity a {
+  margin-left: 8px;
+  font-size: 12px;
+}
+.kanban .bug-detail:not(.expanded) .bug-content {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 8px 16px;
+}
+.kanban .bug-detail:not(.expanded) .bug-description {
+  grid-column: 1/-1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 16px;
+}
+.kanban .bug-detail:not(.expanded) .bug-field {
+  display: flex;
+  gap: 8px;
+  font-size: 13px;
+}
+.kanban .bug-detail:not(.expanded) :is(.bug-field p, h4, .endpoint, .bug-activity h3) {
+  margin: 0;
+}
+.kanban .bug-detail:not(.expanded) .bug-activity {
+  grid-column: 2;
+  grid-row: 2/4;
+  min-width: 0;
+}
+.kanban .bug-detail:not(.expanded) .bug-activity h3 {
+  margin-bottom: 8px;
+}
+.kanban .bug-detail:not(.expanded) .bug-attachments {
+  grid-column: 1;
 }
 .payload {
-  margin: 14px 0;
+  flex: 1 1 205px;
+  min-width: 0;
   border: 1px solid var(--line);
   border-radius: 9px;
   overflow: hidden;
@@ -398,8 +510,7 @@ summary {
 }
 .report,
 .report label,
-.report details[open],
-.bug-login {
+.report details[open] {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -425,9 +536,8 @@ summary {
 }
 .report-actions {
   position: sticky;
-  bottom: -28px;
+  bottom: 0;
   padding: 12px 0 20px;
-  margin-bottom: -28px;
   background: var(--header);
   border-top: 1px solid var(--line);
 }
@@ -437,68 +547,95 @@ summary {
 .report :is(input, textarea, select) {
   scroll-margin-block: 72px;
 }
-.bug-login {
-  margin: auto;
-  max-width: 90%;
-  width: 360px;
+
+.bug-modal {
+  width: min(560px, 95vw);
+  max-height: 92dvh;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding-bottom: 0;
 }
-@media (max-width: 1160px) {
-  .bug-detail {
+.bug-modal::backdrop {
+  background: #050a1288;
+}
+.bug-modal .detail-top {
+  margin-bottom: 12px;
+}
+.bug-shade {
+  display: none;
+}
+@media (max-width: 760px) {
+  .bug-shade,
+  .bug-shade:hover {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 7;
+    background: #050a1277;
+  }
+  .bug-workspace aside {
     position: absolute;
-    right: 0;
-    top: 0;
-    bottom: 0;
-    z-index: 2;
-    width: min(475px, 100%);
-    box-shadow: -12px 0 48px #0003;
+    inset: 0 auto 0 0;
+    z-index: 8;
+  }
+  .bug-workspace .board-file button:last-child {
+    opacity: 1 !important;
   }
 }
-@media (max-width: 780px) {
+@container (max-width:760px) {
   .bug-head {
-    padding: 10px;
-    gap: 5px;
-    font-size: 14px;
+    padding: 0 5px;
+    gap: 3px;
   }
-  .bug-head > svg,
-  .bug-head > strong,
-  .bug-head > span:first-of-type {
+  .bug-head > span,
+  .worker span,
+  .worker svg,
+  .bug-tools button svg {
     display: none;
   }
-  .bug-head button.primary {
-    padding: 0 8px;
+  .bug-head .primary {
+    padding: 0 6px;
   }
-  .bug-area {
-    padding: 0 12px 18px;
+  .bug-head button {
+    font-size: 12px;
   }
   .bug-tools {
-    flex-wrap: wrap;
-    height: auto;
-    padding: 10px 0;
-    background: var(--canvas);
-    gap: 6px;
+    padding: 0 6px;
+    gap: 4px;
   }
   .bug-tools label:first-of-type {
     flex: 1;
-    min-width: 140px;
   }
   .bug-tools input {
     width: 100%;
   }
-  .bug-columns {
+  .inbox .bug-area {
+    flex: 1;
+  }
+  .inbox:not(.picked) .bug-detail,
+  .inbox.picked .bug-area {
+    display: none;
+  }
+  .inbox .close-detail {
+    display: flex;
+  }
+  .bug-detail {
+    padding: 0 10px 12px;
+  }
+  .kanban .bug-detail {
+    height: 48%;
+  }
+  .kanban .expanded {
+    height: 100%;
+  }
+  .kanban .bug-detail:not(.expanded) .bug-content {
+    display: flex;
     flex-direction: column;
   }
-  .bug-list .bug-card {
-    grid-template-columns: 1fr 1fr;
+  .detail-top {
+    gap: 3px;
   }
-  .bug-list .bug-card strong {
-    grid-column: 1/-1;
-    grid-row: 2;
-  }
-  .bug-list .bug-progress {
-    grid-column: 2;
-    grid-row: 1;
-  }
-  .bug-list .meta {
-    grid-column: 1/-1;
+  .detail-top button {
+    padding: 0 3px;
   }
 }

@@ -222,7 +222,8 @@ function makeServer(dispatch) {
         description,
         inputSchema: z.strictObject(schema),
         annotations: {
-          readOnlyHint: ['list_boards', 'get_board', 'snapshot', 'search_icons', 'export_mermaid','list_bugs','get_bug','wait_for_bug'].includes(name),
+          readOnlyHint: ['list_boards', 'get_board', 'snapshot', 'search_icons', 'export_mermaid',
+            'list_bug_boards', 'list_bugs', 'get_bug', 'wait_for_bug'].includes(name),
         },
       },
       async (args) => {

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { board as b } from './board.ts'
 import { workspace, extension } from './workspace.ts'
 import { ProjectPicker } from './ProjectPicker.tsx'
+import { Columns3 } from 'lucide-react'
 import {
   cardColors,
   components,
@@ -346,7 +347,10 @@ export function Header() {
       <div className="spacer" />
       <div className="right-head">
         {workspace.folder && 'remote' in workspace.folder && (
-          <button onClick={() => window.open('?bugs=' + encodeURIComponent(workspace.folder!.name), '_blank', 'noopener')}>Bug 看板</button>
+          <button onClick={() => {
+            if (workspace.bugBoards.length) workspace.showBugs(workspace.bugBoards[0])
+            else void workspace.createBugBoard()
+          }}>Bug 看板</button>
         )}
         {b.timerEnd > 0 && <button onClick={() => b.toggle('timer')}>{formatTimer(b.remaining)}</button>}
         <em />
@@ -376,6 +380,39 @@ export function Header() {
     </header>
   )
 }
+function BugBoardFiles() {
+  return (
+    <>
+      <strong>
+        Bug 看板
+        <span>
+          <Btn label="新建 Bug 看板" icon="plus" size={16} onClick={() => workspace.createBugBoard()} />
+          <Btn label="刷新看板" icon="rotate" size={15} onClick={() => workspace.refresh()} />
+        </span>
+      </strong>
+      <div className="board-files">
+        {workspace.bugBoards.map(item => {
+          const active = workspace.bugBoard?.id === item.id
+          return (
+            <div key={item.id} className={'board-file' + (active ? ' chosen' : '')}>
+              <button className="row" title={item.name} aria-current={active} onClick={() => workspace.showBugs(item)}>
+                <Columns3 size={16} />
+                <span>{item.name}</span>
+              </button>
+              <Btn
+                label={'删除 Bug 看板「' + item.name + '」'}
+                icon="delete"
+                size={15}
+                onClick={() => workspace.removeBugBoard(item)}
+              />
+            </div>
+          )
+        })}
+      </div>
+    </>
+  )
+}
+
 export function Sidebar() {
   return (
     <aside>
@@ -399,7 +436,7 @@ export function Sidebar() {
             <div className="board-files">
               {workspace.names.map((name) => {
                 const label = name.slice(0, -extension.length)
-                const active = workspace.active?.handle.name === name
+                const active = !workspace.bugBoard && workspace.active?.handle.name === name
                 return (
                   <div key={name} className={'board-file' + (active ? ' chosen' : '')}>
                     <button className="row" title={name} aria-current={active} onClick={() => {
@@ -414,9 +451,18 @@ export function Sidebar() {
               })}
               {!workspace.names.length && <p>点击上方的 ＋ 新建画板。</p>}
             </div>
+            {'remote' in workspace.folder && <BugBoardFiles />}
           </>
         )}
       </fieldset>
+      {!workspace.bugBoard && <BoardOutline />}
+    </aside>
+  )
+}
+
+function BoardOutline() {
+  return (
+    <>
       <strong>画板大纲</strong>
       {b.shown
         .slice()
@@ -438,7 +484,7 @@ export function Sidebar() {
           </Row>
         ))}
       {!b.items.length && <p>绘制后，分区和对象会显示在这里。</p>}
-    </aside>
+    </>
   )
 }
 export function Footer() {

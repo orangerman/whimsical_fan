@@ -4,11 +4,12 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
+import { DatabaseSync } from 'node:sqlite'
 import express from 'express'
 import { workspaceRoutes } from '../workspaces.mjs'
 import { dispatchBug } from '../bugs.mjs'
 
-test('Bug queue isolates projects and rejects stale reports, competing claims and unverified completions', async (t) => {
+async function fixture(t: import('node:test').TestContext) {
   const dir = await mkdtemp(join(tmpdir(), 'bug-test-'))
   t.after(() => rm(dir, { recursive: true, force: true }))
   const key = randomUUID()
@@ -27,6 +28,11 @@ test('Bug queue isolates projects and rejects stale reports, competing claims an
   const post = (input: object) => fetch(url, { method: 'POST', headers, body: JSON.stringify(input) })
   const list = async () => (await fetch(url, { headers })).json()
   const call = (tool: string, args: object) => dispatchBug(folder, tool, args)
+  return { folder, url, headers, post, list, call }
+}
+
+test('Bug queue isolates projects and rejects stale reports, competing claims and unverified completions', async (t) => {
+  const { folder, url, headers, post, list, call } = await fixture(t)
   const report = {
     title: '订单',
     reporter: 'QA',
@@ -43,7 +49,7 @@ test('Bug queue isolates projects and rejects stale reports, competing claims an
   const submitted = await (await post(input)).json()
   assert.equal((await (await post(input)).json()).id, submitted.id)
   assert.equal((await list()).bugs.length, 1)
-  assert.equal(dispatchBug(join(dir, 'b'), 'list_bugs', {}).bugs.length, 0)
+  assert.equal(dispatchBug(join(folder, '..', 'b'), 'list_bugs', {}).bugs.length, 0)
   const { bug } = await waiting
   assert.deepEqual({ ...bug }, { id: submitted.id, version: 1 })
   assert.deepEqual((await list()).listeners, [])
@@ -71,4 +77,52 @@ test('Bug queue isolates projects and rejects stale reports, competing claims an
   const reopened = await (await post({ id: bug.id, version: result.version, reopen: true })).json()
   assert.equal(reopened.status, 'pending')
   assert.equal(reopened.history.length, 7)
+})
+
+test('Project boards migrate existing reports and isolate web and MCP operations, including deletion', async (t) => {
+  const { folder, url, headers, call, list } = await fixture(t)
+  const report = { title: '支付失败', reporter: '小林', priority: 'P1' }
+  const old = new DatabaseSync(join(folder, '.bugs.sqlite'))
+  old.exec(`CREATE TABLE bugs(id INTEGER PRIMARY KEY,version INTEGER,created INTEGER,status TEXT,
+    session TEXT,report TEXT,history TEXT,attachments TEXT,submission TEXT UNIQUE)`)
+  old
+    .prepare("INSERT INTO bugs VALUES(9,4,1,'pending',NULL,?,?,?,NULL)")
+    .run(
+      JSON.stringify(report),
+      '[{"message":"已提交"}]',
+      '[{"name":"test.log","data":"data:text/plain;base64,YQ=="}]',
+    )
+  old.close()
+  const boards = url + '/boards'
+  const send = (path: string, input: object) =>
+    fetch(path, { method: 'POST', headers, body: JSON.stringify(input) })
+  const original = await (await fetch(boards, { headers })).json()
+  assert.deepEqual(original, [{ id: 1, name: '默认看板' }])
+  const migrated = await (await fetch(boards + '/1/9', { headers })).json()
+  assert.equal(migrated.history[0].message, '已提交')
+  assert.equal(migrated.attachments[0].name, 'test.log')
+  assert.equal(migrated.version, 4)
+  const board = await (await send(boards, { name: '支付专项' })).json()
+  assert.equal((await send(boards, { name: '支付专项' })).status, 409)
+  const scope = boards + '/' + board.id
+  const bug = await (await send(scope, { report })).json()
+  assert.equal(bug.board, board.id)
+  assert.equal(call('list_bug_boards', {}).boards.length, 2)
+  assert.equal((await list()).bugs.length, 2)
+  assert.equal(call('list_bugs', { board: 1 }).bugs.length, 1)
+  assert.equal((await fetch(scope + '/9', { headers })).status, 404)
+  assert.equal((await send(scope, { report, id: 9, version: 4 })).status, 404)
+  assert.throws(() => call('claim_bug', { id: 9, version: 4, session: 'dev', board: board.id }))
+  const next = await call('wait_for_bug', { session: 'dev', board: board.id })
+  assert.equal(next.bug.id, bug.id)
+  assert.equal((await fetch(scope, { method: 'DELETE' })).status, 401)
+  assert.equal((await fetch(scope, { headers, method: 'DELETE' })).status, 204)
+  assert.equal((await fetch(scope, { headers })).status, 404)
+  assert.throws(() => call('get_bug', { id: bug.id }))
+  const another = await (await send(boards + '/1', { report })).json()
+  assert.ok(another.id > bug.id)
+  assert.equal((await list()).bugs.length, 2)
+  assert.equal((await fetch(boards + '/1', { headers, method: 'DELETE' })).status, 204)
+  assert.equal(call('list_bug_boards', {}).boards.length, 0)
+  assert.ok((await (await send(boards, { name: '支付专项' })).json()).id > board.id)
 })

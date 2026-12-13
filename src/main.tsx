@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/barlow/latin-500.css'
 import '@fontsource/barlow/latin-600.css'
@@ -19,6 +19,8 @@ import { Feedback, FloatBar, Handles } from './Selection.tsx'
 import { Footer, Header, Minimap, Panels, Presentation, Sidebar, Toolbar, useTimer } from './Chrome.tsx'
 import { itemBox } from './geometry.ts'
 import { bounds, intersects } from './types.ts'
+
+const BugBoard = lazy(() => import('./BugBoard.tsx'))
 
 function Stage() {
   const ref = useRef<HTMLDivElement>(null)
@@ -223,7 +225,8 @@ function BoardDialog({ request }: { request: BoardRequest }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState(request.name)
-  const name = value.trim().replace(/\.board\.json$/i, '').trim()
+  const name = request.bugs ? value.trim() : value.trim().replace(/\.board\.json$/i, '').trim()
+  const subject = request.bugs ? 'Bug 看板' : '画板'
   const deleting = request.kind === 'delete'
   const action = deleting ? '永久删除' : request.kind === 'copy' ? '另存为' : '新建'
 
@@ -259,18 +262,21 @@ function BoardDialog({ request }: { request: BoardRequest }) {
         event.preventDefault()
         if (deleting || name) finish(deleting ? request.name : name)
       }}>
-        <h2 id="board-dialog-title">{deleting ? '删除画板？' : request.kind === 'copy' ? '画板另存为' : '新建画板'}</h2>
+        <h2 id="board-dialog-title">
+          {deleting ? '删除' + subject + '？' : request.kind === 'copy' ? '画板另存为' : '新建' + subject}
+        </h2>
         {deleting ? (
           <p id="board-delete-description">
-            将永久删除「{request.folder}」中的画板<strong>「{request.name}」</strong>。此操作无法撤销。
+            将永久删除「{request.folder}」中的{subject}<strong>「{request.name}」</strong>{request.bugs && '及全部问题、附件和修复记录'}。此操作无法撤销。
           </p>
         ) : (
           <input
             ref={input}
             value={value}
             onChange={event => setValue(event.target.value)}
-            aria-label="画板文件名"
-            placeholder="输入画板名称"
+            aria-label={request.bugs ? 'Bug 看板名称' : '画板文件名'}
+            placeholder={'输入' + subject + '名称'}
+            maxLength={request.bugs ? 80 : undefined}
           />
         )}
         <div className="board-dialog-actions">
@@ -286,9 +292,10 @@ function App() {
   useSyncExternalStore(b.subscribe, b.snapshot)
   useTimer()
   const showing = b.presentation >= 0
+  const bugs = workspace.bugBoard
   useEffect(() => {
-    document.title = b.scene.name + ' · 画板'
-  }, [b.scene.name])
+    document.title = bugs ? bugs.name + ' · Bug 看板' : b.scene.name + ' · 画板'
+  }, [b.scene.name, bugs])
   useEffect(() => {
     function close(e: KeyboardEvent) {
       if (e.key === 'Escape' && (e.target as HTMLElement).closest('input,textarea:not(.canvas-input)')) b.close()
@@ -298,23 +305,35 @@ function App() {
   }, [])
   return (
     <div
-      className={'app ' + (b.light ? 'light ' : '') + (showing ? 'presenting' : '')}
+      className={'app ' + (b.light ? 'light ' : '') + (bugs ? 'bug-workspace' : showing ? 'presenting' : '')}
       style={{ '--accent': accent[b.mode] } as CSSProperties}
     >
-      {!showing && <Header />}
+      {!showing && !bugs && <Header />}
       <div className="layout">
         {b.side && !showing && <Sidebar />}
+        {b.side && bugs && <button className="bug-shade" aria-label="收起侧边栏" onClick={() => {
+          b.side = false
+          b.render()
+        }} />}
         <main>
-          <Stage />
-          {showing ? (
-            <Presentation />
+          {bugs ? (
+            <Suspense fallback={<p>加载看板…</p>}>
+              <BugBoard key={workspace.folder!.name + '/' + bugs.id} project={workspace.folder!.name} board={bugs} />
+            </Suspense>
           ) : (
             <>
-              <Toolbar />
-              <Footer />
-              {b.map && <Minimap />}
-              {!b.panel && <FloatBar key={b.selection.join(',')} />}
-              <Panels />
+              <Stage />
+              {showing ? (
+                <Presentation />
+              ) : (
+                <>
+                  <Toolbar />
+                  <Footer />
+                  {b.map && <Minimap />}
+                  {!b.panel && <FloatBar key={b.selection.join(',')} />}
+                  <Panels />
+                </>
+              )}
             </>
           )}
           {b.message && (
@@ -339,8 +358,9 @@ const root = createRoot(document.getElementById('root')!)
 root.render(<App />)
 workspace.watch()
 bindKeys()
-if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') openBridge()
-else {
+const local = location.hostname === '127.0.0.1' || location.hostname === 'localhost'
+if (local) openBridge()
+if (!local || new URLSearchParams(location.search).has('bugs')) {
   b.side = true
   b.render()
 }

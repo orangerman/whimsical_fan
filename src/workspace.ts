@@ -8,7 +8,8 @@ export const extension = '.board.json'
 type BoardDocument = { scene: Scene; mode: Mode; slides: string[] }
 type Folder = FileSystemDirectoryHandle | { name: string; remote: true }
 type BoardAction = { kind: 'create' | 'copy'; name: string } | { kind: 'delete'; name: string; folder: string }
-export type BoardRequest = BoardAction & { finish: (value?: string) => void }
+export type BoardRequest = BoardAction & { bugs?: boolean; finish: (value?: string) => void }
+export type BugBoardInfo = { id: number; name: string }
 type BoardFile = { handle: FileSystemFileHandle | { name: string; folder: string }; contents: string }
 type Picker = { showDirectoryPicker?: (options: { mode: 'readwrite' }) => Promise<FileSystemDirectoryHandle> }
 
@@ -75,6 +76,8 @@ class Workspace {
   folder?: Folder
   folders?: string[]
   names: string[] = []
+  bugBoards: BugBoardInfo[] = []
+  bugBoard?: BugBoardInfo
   active?: BoardFile
   pending = false
   request?: BoardRequest
@@ -139,9 +142,9 @@ class Workspace {
       throw Error('请先完成编辑或导入')
   }
 
-  private async ask(action: BoardAction) {
+  private async ask(action: BoardAction, bugs = false) {
     const value = await new Promise<string | undefined>(finish => {
-      this.request = { ...action, finish }
+      this.request = { ...action, bugs, finish }
       b.render()
     })
     this.request = undefined
@@ -190,9 +193,10 @@ class Workspace {
     return this.run(async () => {
       this.folders = await remote.connect(key)
       if (!this.folder && this.folders.length) {
-        const last = localStorage.getItem('board.lastFolder')
+        const linked = new URLSearchParams(location.search).get('bugs')
+        const last = linked || localStorage.getItem('board.lastFolder')
         const name = last && this.folders.includes(last) ? last : this.folders[0]
-        await this.switchFolder({ name, remote: true })
+        await this.switchFolder({ name, remote: true }, linked === name)
       }
     })
   }
@@ -209,7 +213,7 @@ class Workspace {
     })
   }
 
-  private async switchFolder(folder: Folder) {
+  private async switchFolder(folder: Folder, linked = false) {
     const names = await list(folder)
     await this.flush()
     if (this.active) this.load(this.draft)
@@ -217,6 +221,67 @@ class Workspace {
     if ('remote' in folder) localStorage.setItem('board.lastFolder', folder.name)
     this.names = names
     b.side = true
+    this.bugBoards = []
+    this.bugBoard = undefined
+    if ('remote' in folder) await this.listBugBoards()
+    if (linked) {
+      const id = new URLSearchParams(location.search).get('board')
+      const target = id ? this.bugBoards.find(item => String(item.id) === id) : this.bugBoards[0]
+      if (target) return this.showBugs(target)
+      b.toast('看板不存在，请从侧栏选择')
+    }
+    if (new URLSearchParams(location.search).has('bugs')) this.showBugs()
+  }
+
+  private async listBugBoards() {
+    const folder = this.folder
+    if (!folder || !('remote' in folder)) return
+    this.bugBoards = await (await remote.request([folder.name, 'bugs', 'boards'])).json()
+    if (this.bugBoard && !this.bugBoards.some(item => item.id === this.bugBoard?.id))
+      this.showBugs(this.bugBoards[0])
+  }
+
+  showBugs(target?: BugBoardInfo) {
+    b.close()
+    this.bugBoard = target
+    const url = new URL(location.href)
+    if (target) {
+      url.searchParams.set('bugs', this.folder!.name)
+      url.searchParams.set('board', String(target.id))
+      b.side = innerWidth > 760
+    } else if (url.searchParams.has('bugs')) {
+      url.searchParams.delete('bugs')
+      url.searchParams.delete('board')
+    }
+    history.replaceState(null, '', url)
+    b.render()
+  }
+
+  createBugBoard() {
+    return this.run(async () => {
+      const name = await this.ask({ kind: 'create', name: '' }, true)
+      if (!name) return
+      const result = await remote.request([this.folder!.name, 'bugs', 'boards'], {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      })
+      const created = await result.json()
+      this.bugBoards = [...this.bugBoards, created]
+      this.showBugs(created)
+    })
+  }
+
+  removeBugBoard(item: BugBoardInfo) {
+    return this.run(async () => {
+      const folder = this.folder!.name
+      const answer = await this.ask({ kind: 'delete', name: item.name, folder }, true)
+      if (answer === undefined) return
+      await remote.request([folder, 'bugs', 'boards', String(item.id)], { method: 'DELETE' })
+      this.bugBoards = this.bugBoards.filter(other => other.id !== item.id)
+      if (this.bugBoard?.id === item.id) this.showBugs(this.bugBoards[0])
+      b.toast('已删除 Bug 看板「' + item.name + '」')
+    })
   }
 
   openFolder() {
@@ -230,6 +295,7 @@ class Workspace {
   refresh() {
     return this.run(async () => {
       this.names = await list(this.folder!)
+      await this.listBugBoards()
       if (this.folders) this.folders = await remote.connect(remote.key)
     })
   }
@@ -262,6 +328,7 @@ class Workspace {
 
   open(name: string) {
     return this.run(async () => {
+      if (this.active?.handle.name === name && this.bugBoard) return this.showBugs()
       await this.flush()
       const folder = this.folder!
       const handle = 'remote' in folder ? { name, folder: folder.name } : await folder.getFileHandle(name)
@@ -275,6 +342,7 @@ class Workspace {
         throw Error('画板文件无效或格式不受支持')
       }
       this.load(doc, { handle, contents })
+      if (this.bugBoard) this.showBugs()
     })
   }
 
@@ -299,7 +367,11 @@ class Workspace {
       const file = { handle, contents: '' }
       await write(file, doc)
       this.names = [...names, filename].sort(byName)
-      if (!copy) return this.load(doc, file)
+      if (!copy) {
+        this.load(doc, file)
+        if (this.bugBoard) this.showBugs()
+        return
+      }
       this.checkReady()
       if (this.writing) await this.writing.catch(() => {})
       if (!this.active) this.draft = { scene: { name: '未命名', items: [] }, mode: 'diagram', slides: [] }

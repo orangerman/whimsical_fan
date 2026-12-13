@@ -2,7 +2,6 @@ import { useState } from 'react'
 import { workspace } from './workspace.ts'
 import { remote } from './remote.ts'
 import { Btn, Glyph } from './icons.tsx'
-import { Bug } from 'lucide-react'
 
 export function ProjectPicker() {
   const [key, setKey] = useState('')
@@ -52,9 +51,6 @@ export function ProjectPicker() {
           <button>连接</button>
         </form>
       )}
-      {current && <button className="row" onClick={() => window.open('?bugs=' + encodeURIComponent(current), '_blank', 'noopener')}>
-        <Bug size={16} />Bug 看板
-      </button>}
       {'showDirectoryPicker' in window && (
         <button className="row" onClick={() => workspace.openFolder()}>
           <Glyph name="local" size={16} />打开本地文件夹
