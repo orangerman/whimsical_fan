@@ -49,6 +49,7 @@ import { boardStatuses, bugSearchTerm, matchesBug, report as reportSchema, statu
 
 const inboxOrder: BoardStatus[] = ['blocked', 'working', 'pending', 'done']
 const pageSize = 5
+const reporterKey = 'bug.reporter'
 const descriptions = {
   description: '问题描述',
   steps: '复现步骤',
@@ -285,7 +286,7 @@ function ReportDialog({
 }: {
   close: () => void
   bug?: Bug
-  save: (data: object) => Promise<void>
+  save: (data: object) => Promise<boolean>
   busy: boolean
   failure: string
 }) {
@@ -330,7 +331,7 @@ function ReportDialog({
   function clearMissingContent(event: FormEvent<HTMLInputElement | HTMLTextAreaElement>) {
     if (missingContent && event.currentTarget.value.trim()) setMissingContent(false)
   }
-  function submit(event: FormEvent<HTMLFormElement>) {
+  async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const { files, reading } = input.snapshot()
     if (reading) return
@@ -340,14 +341,19 @@ function ReportDialog({
       delete data.title
     }
     const reporter = data.reporter.trim()
-    localStorage.setItem('bug.reporter', reporter)
-    data.reporter = reporter || '匿名'
-    void save({
+    const saved = await save({
       submission: bug ? undefined : submission,
       id: bug?.id,
       version: bug?.version,
-      report: { ...data, attachments: files },
+      report: { ...data, reporter: reporter || '匿名', attachments: files },
     })
+    if (saved && !bug) {
+      try {
+        localStorage.setItem(reporterKey, reporter)
+      } catch {
+        canvas.toast('问题已提交，但无法记住提交人')
+      }
+    }
   }
   const report = (
     <form ref={form} onSubmit={submit} className="report">
@@ -454,7 +460,7 @@ function ReportDialog({
             placeholder="匿名"
             name="reporter"
             maxLength={60}
-            defaultValue={bug?.reporter ?? localStorage.getItem('bug.reporter') ?? ''}
+            defaultValue={bug?.reporter ?? localStorage.getItem(reporterKey) ?? ''}
           />
         </label>
         <label>
@@ -630,6 +636,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const [dragging, setDragging] = useState<BoardStatus>()
   const { submission, title, priority: quickPriority, busy } = useSyncExternalStore(drafts.subscribe, drafts.snapshot)
   const { setBusy, resetQuick } = drafts
+  const quickReporter = submission && (localStorage.getItem(reporterKey) || '匿名')
   const [autoPick, setAutoPick] = useState(saved?.autoPick ?? true)
   const [wide, setWide] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -989,7 +996,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
     }
   }
   async function save(input: object, action?: 'quick' | 'reply') {
-    if (busy) return
+    if (busy) return false
     setBusy(true)
     setError('')
     try {
@@ -1017,9 +1024,11 @@ export default function BugBoard({ project, board }: { project: string; board: B
       }
       edit(undefined)
       reload(n => n + 1)
+      return true
     } catch (e) {
       if (action === 'quick') canvas.toast((e as Error).message)
       else setError((e as Error).message)
+      return false
     } finally {
       setBusy(false)
     }
@@ -1135,8 +1144,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
                           <form className="bug-quick" onSubmit={e => {
                             e.preventDefault()
                             if (!title.trim() || busy) return
-                            const reporter = localStorage.getItem('bug.reporter') || '匿名'
-                            const report = { title: title.trim(), reporter, priority: quickPriority }
+                            const report = { title: title.trim(), reporter: quickReporter, priority: quickPriority }
                             void save({ submission, report }, 'quick')
                           }}>
                             <input autoFocus disabled={busy} value={title} maxLength={160} aria-label="问题标题"
@@ -1144,6 +1152,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
                               onKeyDown={e => {
                                 if (e.key === 'Escape' && !composing(e) && !busy) drafts.update({ submission: '' })
                               }} />
+                            <div className="bug-quick-reporter">提交人 · {quickReporter}</div>
                             <div className="bug-line">
                               <PrioritySelect
                                 disabled={busy}
