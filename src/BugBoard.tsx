@@ -205,25 +205,40 @@ function Editor({
 }) {
   const [submission] = useState(() => Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'))
   const [files, setFiles] = useState(bug?.attachments || [])
+  const currentFiles = useRef(files)
+  const queue = useRef<File[][]>([])
   const [reading, setReading] = useState(false)
   const [error, setError] = useState('')
+  function replaceFiles(next: Report['attachments']) {
+    currentFiles.current = next
+    setFiles(next)
+  }
   async function add(added: File[]) {
+    queue.current.push(added)
+    if (queue.current.length > 1) return
     setReading(true)
     setError('')
-    try {
-      const bytes =
-        files.reduce((sum, f) => sum + attachmentBytes(f.data), 0) + added.reduce((sum, f) => sum + f.size, 0)
-      if (files.length + added.length > 8 || bytes > 5 * 1024 * 1024)
-        throw Error('最多 8 个附件，合计不超过 5 MB')
-      setFiles([...files, ...(await Promise.all(added.map(readFile)))])
-    } catch (e) {
-      setError((e as Error).message)
-    } finally {
-      setReading(false)
+    while (queue.current.length) {
+      const batch = queue.current[0]
+      const existing = currentFiles.current
+      try {
+        const bytes =
+          existing.reduce((sum, f) => sum + attachmentBytes(f.data), 0) +
+          batch.reduce((sum, f) => sum + f.size, 0)
+        if (existing.length + batch.length > 8 || bytes > 5 * 1024 * 1024)
+          throw Error('最多 8 个附件，合计不超过 5 MB')
+        const loaded = await Promise.all(batch.map(readFile))
+        replaceFiles([...currentFiles.current, ...loaded])
+      } catch (e) {
+        setError((e as Error).message)
+      }
+      queue.current.shift()
     }
+    setReading(false)
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (queue.current.length) return
     const data = Object.fromEntries(new FormData(event.currentTarget)) as Record<string, string>
     if (!bug && !data.description.trim()) return setError('请填写问题描述')
     if (bug && !data.title.trim()) return setError('请填写标题')
@@ -252,9 +267,17 @@ function Editor({
             name={key}
             required={!bug}
             autoFocus={!bug}
+            placeholder={key === 'description' ? '可直接粘贴图片，图片将作为附件上传' : undefined}
             maxLength={16000}
             rows={!bug ? 6 : key === 'description' ? 3 : 2}
             defaultValue={bug?.[key]}
+            onPaste={(event) => {
+              if (key !== 'description') return
+              const images = Array.from(event.clipboardData.files).filter((file) => file.type.startsWith('image/'))
+              if (!images.length) return
+              event.preventDefault()
+              void add(images)
+            }}
           />
         </label>
       ))}
@@ -312,7 +335,10 @@ function Editor({
           <button
             type="button"
             aria-label="移除附件"
-            onClick={() => setFiles(files.filter((_, n) => n !== i))}
+            onClick={() => {
+              replaceFiles(currentFiles.current.filter((_, n) => n !== i))
+              setError('')
+            }}
           >
             <X />
           </button>
