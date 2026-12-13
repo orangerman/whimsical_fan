@@ -400,6 +400,12 @@ function BugBoardFiles() {
                 <span>{item.name}</span>
               </button>
               <Btn
+                label={'重命名 Bug 看板「' + item.name + '」'}
+                icon="draw"
+                size={15}
+                onClick={() => workspace.renameBugBoard(item)}
+              />
+              <Btn
                 label={'删除 Bug 看板「' + item.name + '」'}
                 icon="delete"
                 size={15}
