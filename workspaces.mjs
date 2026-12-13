@@ -77,6 +77,27 @@ async function publish(folder, path, contents, create) {
   }
 }
 
+async function syncFilename(folder, path, title) {
+  const name = title + '.board.json'
+  if (!validName(name) || title !== title.trim()) throw Object.assign(Error('Invalid name'), { status: 400 })
+  const board = JSON.parse((await readBoard(path)).toString())
+  if (board?.scene?.name !== title) throw Object.assign(Error('Board title changed'), { status: 412 })
+  const target = join(folder, name)
+  if (target === path) return
+  const files = await entries(folder, false)
+  if (files.some(file => join(folder, file) !== path && file.toLowerCase() === name.toLowerCase()))
+    throw Object.assign(Error('Name taken'), { status: 409 })
+
+  // link fails if another file already owns the name, unlike rename.
+  await link(path, target)
+  try {
+    await unlink(path)
+  } catch (error) {
+    await unlink(target)
+    throw error
+  }
+}
+
 export async function workspaceRoutes(root, keyFile) {
   const router = express.Router()
   if (!root || !keyFile) return router.use((req, res) => res.sendStatus(404))
@@ -113,10 +134,32 @@ export async function workspaceRoutes(root, keyFile) {
   router.get('/:folder/:file', async (req, res) => {
     res.type('json').send(await readBoard(res.locals.path))
   })
-  router.delete('/:folder/:file', async (req, res) => {
-    if (!(await lstat(res.locals.path)).isFile()) return res.sendStatus(404)
-    await unlink(res.locals.path)
+  // Keep a save or delete from replacing the source between link and unlink.
+  const writes = new Map()
+  async function modify(folder, action) {
+    const previous = writes.get(folder)
+    const current = (previous ?? Promise.resolve()).then(action, action)
+    writes.set(folder, current)
+    try {
+      await current
+    } finally {
+      if (writes.get(folder) === current) writes.delete(folder)
+    }
+  }
+  router.patch('/:folder/:file', express.json({ limit: '4kb' }), async (req, res) => {
+    const { folder, path } = res.locals
+    const title = req.body?.title
+    if (typeof title !== 'string') return res.sendStatus(400)
+    await modify(folder, () => syncFilename(folder, path, title))
     res.sendStatus(204)
+  })
+  router.delete('/:folder/:file', async (req, res) => {
+    const { folder, path } = res.locals
+    await modify(folder, async () => {
+      if (!(await lstat(path)).isFile()) return res.sendStatus(404)
+      await unlink(path)
+      res.sendStatus(204)
+    })
   })
   router.put('/:folder/:file', express.json({ limit: '64mb' }), async (req, res) => {
     const data = req.body
@@ -124,7 +167,8 @@ export async function workspaceRoutes(root, keyFile) {
         !Array.isArray(data.scene.items) || !Array.isArray(data.slides) ||
         !['diagram', 'wireframe', 'card'].includes(data.mode)) return res.sendStatus(400)
     const create = req.headers['if-none-match'] === '*'
-    await publish(res.locals.folder, res.locals.path, JSON.stringify(data), create)
+    const { folder, path } = res.locals
+    await modify(folder, () => publish(folder, path, JSON.stringify(data), create))
     res.sendStatus(create ? 201 : 204)
   })
   router.use((error, req, res, next) => {

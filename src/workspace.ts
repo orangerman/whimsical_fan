@@ -96,6 +96,20 @@ const byName = new Intl.Collator(undefined, { numeric: true }).compare
 const byFilename = (a: BoardEntry, b: BoardEntry) => byName(a.name, b.name)
 const lastFileKey = (folder: string) => 'board.lastFile.' + folder
 
+function boardFilename(name: string, server: boolean) {
+  if (!name) throw Error('请输入画板文件名')
+  const invalid = name.match(/[\\/:*?"<>|]/)
+  if (invalid) throw Error('文件名不能包含「' + invalid[0] + '」')
+  if (name === '.' || name === '..') throw Error('文件名不能是「.」或「..」')
+  const filename = name + extension
+  if (server) {
+    if (name.startsWith('.')) throw Error('文件名不能以「.」开头')
+    if (/[\x00-\x1f]/.test(name)) throw Error('文件名不能包含控制字符')
+    if (new TextEncoder().encode(filename).length > 240) throw Error('文件名过长，含扩展名最多 240 字节')
+  }
+  return filename
+}
+
 export function boardLabel(name: string, title?: string) {
   const base = name.slice(0, -extension.length) || name
   const heading = title || base
@@ -181,13 +195,48 @@ class Workspace {
     })
   }
 
+  private async renameFile(file: BoardFile, title: string) {
+    const { handle } = file
+    if (!('folder' in handle) || handle.name === title + extension) return
+    const name = boardFilename(title, true)
+    await remote.request([handle.folder, handle.name], {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title }),
+    })
+    const previous = handle.name
+    handle.name = name
+    this.views.canvases.delete(name)
+    const others = this.files.filter(file => file.name !== previous && file.name !== name)
+    this.setFiles([...others, { name, title }].sort(byFilename))
+    localStorage.setItem(lastFileKey(handle.folder), name)
+  }
+
+  syncFilename() {
+    return this.run(async () => {
+      await this.flush()
+      if (this.active) await this.renameFile(this.active, this.saved.scene.name)
+    })
+  }
+
+  private async saveActive(file: BoardFile, doc: BoardDocument) {
+    await write(file, doc)
+    if (this.saved.scene.name === doc.scene.name) return
+    try {
+      await this.renameFile(file, doc.scene.name)
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : '请重试'
+      b.toast('画板已保存，文件名未同步。' + reason)
+    }
+  }
+
   private async flush() {
     clearTimeout(this.timer)
     this.timer = undefined
     while (this.writing) await this.writing
     while (this.active && this.dirty && !b.busy) {
       const doc = snapshot()
-      this.writing = write(this.active, doc)
+      this.writing = this.saveActive(this.active, doc)
       try {
         await this.writing
         this.markSaved(doc, this.active)
@@ -460,6 +509,7 @@ class Workspace {
 
   refresh() {
     return this.run(async () => {
+      await this.writing?.catch(() => {})
       this.setFiles(await list(this.folder!))
       await this.listBugBoards()
       if (this.folders) this.folders = await remote.connect(remote.key)
@@ -469,11 +519,14 @@ class Workspace {
   remove(name: string, label: string) {
     return this.run(async () => {
       const folder = this.folder!
+      const active = this.active?.handle.name === name ? this.active : undefined
       const confirmed = await this.ask({ kind: 'delete', name: label, folder: folder.name })
       if (confirmed === undefined) return
       this.checkReady()
-      const active = this.active?.handle.name === name
-      if (active) await this.flush()
+      if (active) {
+        await this.flush()
+        name = active.handle.name
+      }
       if ('remote' in folder) {
         await remote.request([folder.name, name], { method: 'DELETE' })
         const key = lastFileKey(folder.name)
@@ -542,16 +595,7 @@ class Workspace {
 
   private async createFile(name: string, copy: boolean) {
     const folder = this.folder!
-    if (!name) throw Error('请输入画板文件名')
-    const invalid = name.match(/[\\/:*?"<>|]/)
-    if (invalid) throw Error('文件名不能包含「' + invalid[0] + '」')
-    if (name === '.' || name === '..') throw Error('文件名不能是「.」或「..」')
-    const filename = name + extension
-    if ('remote' in folder) {
-      if (name.startsWith('.')) throw Error('文件名不能以「.」开头')
-      if (/[\x00-\x1f]/.test(name)) throw Error('文件名不能包含控制字符')
-      if (new TextEncoder().encode(filename).length > 240) throw Error('文件名过长，含扩展名最多 240 字节')
-    }
+    const filename = boardFilename(name, 'remote' in folder)
     if (copy) await this.writing?.catch(() => {})
     else await this.flush()
     const files = await list(folder, this.files)
