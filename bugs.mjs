@@ -369,7 +369,7 @@ export function bugRoutes(router) {
     const { folder, board, bugId } = res.locals
     const deleted = database(folder, (db) => {
       const result = db
-        .prepare("DELETE FROM bugs WHERE board=? AND id=? AND version=? AND status='blocked'")
+        .prepare("DELETE FROM bugs WHERE board=? AND id=? AND version=? AND status IN ('pending', 'blocked')")
         .run(board, bugId, expected.data)
       if (!result.changes) read(db, bugId, false, board)
       return result.changes
