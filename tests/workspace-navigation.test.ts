@@ -70,8 +70,13 @@ test('A bug board link restores its project canvas and round trips keep views an
   workspace.showBugs(second)
   workspace.showBugs()
   assert.deepEqual(workspace.recentBugBoard, second)
+  workspace.toggleList('files')
+  assert.deepEqual(workspace.collapsedLists, { files: true, bugBoards: false })
 
   await workspace.openServer('乙')
+  assert.deepEqual(workspace.collapsedLists, { files: false, bugBoards: false })
+  workspace.toggleList('bugBoards')
+  assert.deepEqual(workspace.collapsedLists, { files: false, bugBoards: true })
   assert.deepEqual(workspace.recentBugBoard, first)
   const other = workspace.bugBoardState(second.id).drafts
   assert.equal(other.snapshot().title, '')
@@ -81,6 +86,7 @@ test('A bug board link restores its project canvas and round trips keep views an
   await workspace.open(orders)
   assert.equal(board.view.z, 1)
   await workspace.openServer('甲')
+  assert.deepEqual(workspace.collapsedLists, { files: true, bugBoards: false })
   assert.deepEqual(workspace.recentBugBoard, second)
   await workspace.open(orders)
   assert.deepEqual(board.view, view)

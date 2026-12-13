@@ -496,18 +496,37 @@ export function Header() {
     </header>
   )
 }
+function BoardListToggle({ list }: { list: keyof typeof workspace.collapsedLists }) {
+  const collapsed = workspace.collapsedLists[list]
+  return (
+    <button
+      type="button"
+      className="board-list-toggle"
+      aria-controls={list}
+      aria-expanded={!collapsed}
+      onClick={() => workspace.toggleList(list)}
+      onKeyDown={event => {
+        if (event.key === ' ' || event.key === 'Enter') event.stopPropagation()
+      }}
+    >
+      <Glyph name={collapsed ? 'right' : 'down'} size={15} />
+      {list === 'files' ? '画板' : '问题看板'}
+    </button>
+  )
+}
+
 function BugBoardFiles() {
   const [renaming, setRenaming] = useState<number>()
   return (
     <>
       <strong>
-        问题看板
+        <BoardListToggle list="bugBoards" />
         <span>
           <Btn label="新建问题看板" icon="plus" size={16} onClick={() => workspace.createBugBoard()} />
           <Btn label="刷新看板" icon="rotate" size={15} onClick={() => workspace.refresh()} />
         </span>
       </strong>
-      <div className="board-files">
+      <div id="bugBoards" className="board-files" hidden={workspace.collapsedLists.bugBoards}>
         {workspace.bugBoards.map(item => {
           if (renaming === item.id) {
             return (
@@ -552,7 +571,7 @@ export function Sidebar() {
         {folder && (
           <>
             <strong>
-              画板
+              <BoardListToggle list="files" />
               <span>
                 <Btn label="新建画板" icon="plus" size={16} onClick={() => workspace.create(false)} />
                 <Btn label="刷新文件列表" icon="rotate" size={15} onClick={() => workspace.refresh()} />
@@ -564,7 +583,7 @@ export function Sidebar() {
                 <button onClick={() => workspace.save()}>重试</button>
               </div>
             )}
-            <div className="board-files">
+            <div id="files" className="board-files" hidden={workspace.collapsedLists.files}>
               {workspace.files.map(({ name, title }) => {
                 const current = workspace.active?.handle.name === name
                 const active = !workspace.bugBoard && current

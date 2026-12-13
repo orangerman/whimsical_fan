@@ -148,6 +148,7 @@ async function list(folder: Folder, knownFiles: BoardEntry[] = []): Promise<Boar
 }
 
 class FolderViews {
+  collapsedLists = { files: false, bugBoards: false }
   canvases = new Map<string, View>()
   bugs = new Map<number, { view?: BugBoardView; drafts: BugBoardDrafts }>()
   recentBugBoard?: number
@@ -421,6 +422,15 @@ class Workspace {
       b.toast('看板不存在，请从侧栏选择')
     }
     if (new URLSearchParams(location.search).has('bugs')) this.showBugs()
+  }
+
+  get collapsedLists() {
+    return this.views.collapsedLists
+  }
+
+  toggleList(list: keyof FolderViews['collapsedLists']) {
+    this.collapsedLists[list] = !this.collapsedLists[list]
+    b.render()
   }
 
   bugBoardState(id: number) {
