@@ -41,6 +41,8 @@ export const bugTools = {
       session,
       status: z.enum(['working', 'blocked', 'done']),
       message,
+      branch: z.string().trim().min(1).max(500).regex(/^\S+$/).optional()
+        .describe('Actual Git branch for this fix. Report it when creating the worktree.'),
       files: z.array(z.string().max(500)).max(200).optional(),
       tests: message.optional(),
       commit: z.string().max(120).optional(),
@@ -101,7 +103,8 @@ function list(db, status, board, term = '', includeCounts = false) {
   const query = db.prepare(
     `SELECT id,board,version,created,status,session,
     report->>'title' title,report->>'priority' priority,report->>'reporter' reporter,
-    report->>'method' method,report->>'endpoint' endpoint,history->>'$[#-1].message' message
+    report->>'method' method,report->>'endpoint' endpoint,
+    history->>'$[#-1].branch' branch,history->>'$[#-1].message' message
     ${includeCounts ? ',json_array_length(attachments) AS attachmentCount' : ''}
     ${term ? ",report->>'description' description,report->>'request' request" : ''}
     FROM bugs WHERE ((? IS NULL AND status!='archived') OR status=?) AND (? IS NULL OR board=?) ORDER BY id DESC`,
@@ -148,10 +151,12 @@ function read(db, id, withFiles = false, board) {
     )
     .get(id)
   if (!row || (board !== undefined && row.board !== board)) fail(404, '问题不存在')
+  const history = JSON.parse(row.history)
   return {
     ...row,
     ...JSON.parse(row.report),
-    history: JSON.parse(row.history),
+    history,
+    branch: history.at(-1)?.branch ?? null,
     attachments: JSON.parse(row.attachments),
   }
 }
@@ -264,11 +269,13 @@ export function dispatchBug(folder, tool, args) {
       fail(409, '仅当前领取会话可更新')
     if (args.status === 'done' && (!args.passed || !args.tests)) fail(400, '请先通过回归测试并填写测试结果')
     const { message, session, tests, files, commit } = args
+    // Only worker updates carry the branch forward. Reopening or requeuing starts a fresh claim.
+    const branch = args.branch ?? bug.branch ?? undefined
     return update(
       db,
       bug,
       { ...args, session: args.status === 'working' ? session : null },
-      { message, session, tests, files, commit },
+      { message, session, branch, tests, files, commit },
     )
   })
 }

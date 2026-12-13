@@ -8,14 +8,13 @@ import {
   Columns3,
   Eye,
   EyeOff,
+  GitBranch,
   ListFilter,
-  MessageCircle,
   PanelLeft,
   Paperclip,
   Plus,
   Search,
   SlidersHorizontal,
-  Sparkles,
   X,
 } from 'lucide-react'
 import { remote } from './remote.ts'
@@ -32,7 +31,7 @@ export const labels = {
 export const priorities = ['P0', 'P1', 'P2', 'P3']
 const fieldLabels = {
   preview: '截图预览',
-  message: '最新动态',
+  branch: '修复分支',
   reporter: '提交人',
   time: '提交时间',
   tint: '列背景色',
@@ -139,7 +138,7 @@ export function Card({
   const day = date.getMonth() + 1 + '/' + date.getDate()
   const archived = bug.status === 'archived'
   const action = archived ? '取消归档' : '归档'
-  const hasUpdate = bug.status === 'working' || bug.status === 'blocked'
+  const branch = fields.branch && bug.branch
   return (
     <div className="bug-entry">
       <button
@@ -147,17 +146,17 @@ export function Card({
         data-bug-id={bug.id}
         aria-pressed={selected}
         onClick={open}
-        title={bug.title + ' · ' + bug.reporter + ' · ' + bug.message}
+        title={[bug.title, bug.reporter, branch].filter(Boolean).join(' · ')}
       >
         {board && fields.preview && bug.attachmentCount > 0 && (
           <CardImage key={bug.version} path={[...path, String(bug.id)]} />
         )}
         <span className="bug-card-content">
           <strong>{bug.title}</strong>
-          {board && fields.message && hasUpdate && bug.message && (
-            <span className="bug-update">
-              {bug.status === 'blocked' ? <MessageCircle /> : <Sparkles />}
-              <span>{bug.message}</span>
+          {branch && (
+            <span className="bug-branch">
+              <GitBranch aria-label="修复分支" />
+              <span>{branch}</span>
             </span>
           )}
           <span className="bug-meta">
@@ -373,7 +372,7 @@ export function BugTools({
         <Popover name="视图设置" trigger={<SlidersHorizontal />}>
           <h4>显示属性</h4>
           {(Object.keys(fieldLabels) as (keyof BugFields)[]).map((key) => {
-            if (view !== 'board' && key !== 'time' && key !== 'reporter') return null
+            if (view !== 'board' && (key === 'preview' || key === 'tint')) return null
             return (
               <button
                 key={key}

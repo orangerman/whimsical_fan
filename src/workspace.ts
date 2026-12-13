@@ -18,7 +18,7 @@ export type BoardRequest = BoardAction & {
 export type BugBoardInfo = { id: number; name: string }
 export type BoardStatus = (typeof boardStatuses)[number]
 export type BugSort = 'newest' | 'oldest' | 'priority'
-export type BugFields = { preview: boolean; message: boolean; reporter: boolean; time: boolean; tint: boolean }
+export type BugFields = { preview: boolean; branch: boolean; reporter: boolean; time: boolean; tint: boolean }
 export type BugBoardView = {
   view: 'board' | 'list' | 'archived'
   query: string

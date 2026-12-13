@@ -499,7 +499,7 @@
 }
 .bug-priority,
 .bug-count,
-.bug-update {
+.bug-branch {
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -717,15 +717,12 @@
   padding: 13px 14px 12px;
   gap: 8px;
 }
-.bug-card strong,
-.bug-update span {
+.bug-card strong {
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
   overflow-wrap: anywhere;
-}
-.bug-card strong {
   font-size: 15px;
   font-weight: 580;
   line-height: 1.55;
@@ -747,19 +744,19 @@
   width: 13px;
   height: 13px;
 }
-.bug-update {
-  align-items: flex-start;
+.bug-branch {
   color: var(--sub);
   font-size: 13px;
   gap: 6px;
 }
-.bug-update span {
-  -webkit-line-clamp: 2;
+.bug-branch span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
-.bug-update svg {
+.bug-branch svg {
   width: 14px;
   height: 14px;
-  margin-top: 3px;
   color: var(--dot);
 }
 .bug-cover {
@@ -978,6 +975,10 @@
 }
 .bug-content dd {
   margin: 0;
+}
+.bug-branch-name {
+  grid-column: 2 / -1;
+  overflow-wrap: anywhere;
 }
 @container (min-width:680px) {
   .bug-content dl {

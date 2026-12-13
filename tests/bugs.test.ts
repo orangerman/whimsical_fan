@@ -7,7 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
 import express from 'express'
 import { workspaceRoutes } from '../workspaces.mjs'
-import { dispatchBug } from '../bugs.mjs'
+import { bugTools, dispatchBug } from '../bugs.mjs'
 import { statusHistory, type Activity } from '../src/bugs.ts'
 
 async function fixture(t: import('node:test').TestContext) {
@@ -215,6 +215,36 @@ test('Legacy repair timelines preserve follow-ups, retries and fixes but skip ro
   assert.deepEqual(statusHistory({ history: history.slice(0, 4), status: 'working' }).map(a => a.time), [1, 3])
   assert.deepEqual(statusHistory({ history: history.slice(0, 5), status: 'blocked' }).map(a => a.time), [1, 3, 5])
   assert.deepEqual(statusHistory({ history, status: 'pending' }).map(a => a.time), [1, 3, 5, 6, 7, 9, 10, 11, 12])
+})
+
+test('A repair branch follows the current claim through progress and completion, then resets on reopen', async (t) => {
+  const { call, post, list } = await fixture(t)
+  const bug = await (await post({ report: { title: '示例问题' } })).json()
+  const worker = { id: bug.id, board: 1, session: 'dev' }
+  const claim = call('claim_bug', { ...worker, version: bug.version })
+  const branch = 'codex/fix-orders'
+  const field = bugTools.update_bug[1].branch
+  assert.equal(field.parse(' ' + branch + ' '), branch)
+  assert.equal(field.safeParse('   ').success, false)
+  const progress = call('update_bug', {
+    ...worker, version: claim.version, branch, status: 'working', message: '正在处理',
+  })
+  assert.equal(progress.history.at(-1).branch, branch)
+  assert.equal((await list()).bugs[0].branch, branch)
+  const done = call('update_bug', {
+    ...worker, version: progress.version, status: 'done', message: '修复', tests: '回归通过', passed: true,
+  })
+  assert.equal(done.branch, branch)
+  assert.equal(call('list_bugs', { board: 1 }).bugs[0].branch, branch)
+  assert.equal((await list()).bugs[0].branch, branch)
+  const reopened = await (await post({ id: bug.id, version: done.version, reopen: true })).json()
+  assert.equal((await list()).bugs[0].branch, null)
+  const retry = call('claim_bug', { ...worker, version: reopened.version })
+  const blocked = call('update_bug', {
+    ...worker, version: retry.version, status: 'blocked', message: '需要更多信息',
+  })
+  assert.equal(blocked.branch, null)
+  assert.deepEqual(blocked.history.slice(0, done.history.length), done.history)
 })
 
 test('Archiving is atomic, board-scoped and reversible without losing repairs or attachments', async (t) => {
