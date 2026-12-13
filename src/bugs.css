@@ -410,6 +410,9 @@
   color: var(--fg);
   font-size: 15px;
 }
+.detail-top > b {
+  white-space: nowrap;
+}
 .detail-top > span {
   color: var(--state);
   white-space: nowrap;
@@ -764,6 +767,8 @@
     flex: 1;
     padding: 0 10px 12px;
   }
+}
+@container (max-width: 1100px) {
   .detail-top {
     gap: 3px;
   }

@@ -20,6 +20,7 @@ import {
   Pencil,
   Plus,
   Search,
+  Trash2,
   Sparkles,
   X,
   Paperclip,
@@ -614,6 +615,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
     localStorage.setItem('bugs.view', next ? 'list' : 'board')
   }
   function create() {
+    if (busy) return
     showHelp(false)
     setError('')
     edit('create')
@@ -628,6 +630,27 @@ export default function BugBoard({ project, board }: { project: string; board: B
     if (!next) return
     fold(folded.filter((s) => s !== next.status))
     open(next.id)
+  }
+  async function removeBug(bug: Bug) {
+    if (busy || !(await workspace.confirmBugDeletion(board.name, `#${bug.id} ${bug.title}`))) return
+    setBusy(true)
+    setError('')
+    try {
+      await remote.request([...path, String(bug.id)], {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version: bug.version }),
+      })
+      setData((data) => data && { ...data, bugs: data.bugs.filter((item) => item.id !== bug.id) })
+      setDetail(undefined)
+      open()
+      canvas.toast(`已删除问题 #${bug.id}`)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+      reload((n) => n + 1)
+    }
   }
   async function save(input: object) {
     if (busy) return
@@ -823,10 +846,21 @@ export default function BugBoard({ project, board }: { project: string; board: B
               <b>#{active.id}</b>
               <span className={active.status}>{labels[active.status]}</span>
               <div className="spacer" />
+              {current?.status === 'blocked' && current.version === active.version && (
+                <button
+                  title="删除问题"
+                  aria-label="删除问题"
+                  disabled={busy}
+                  onClick={() => void removeBug(current)}
+                >
+                  <Trash2 />
+                </button>
+              )}
               {current &&
                 (['pending', 'blocked'].includes(current.status) ? (
                   <button
                     aria-label="编辑问题"
+                    disabled={busy}
                     onClick={() => {
                       setError('')
                       edit('edit')

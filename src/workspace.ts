@@ -8,7 +8,10 @@ export const extension = '.board.json'
 type BoardDocument = { scene: Scene; mode: Mode; slides: string[] }
 type Folder = FileSystemDirectoryHandle | { name: string; remote: true }
 type BoardAction = { kind: 'create' | 'copy' | 'rename'; name: string } | { kind: 'delete'; name: string; folder: string }
-export type BoardRequest = BoardAction & { bugs?: boolean; finish: (value?: string) => void }
+export type BoardRequest = BoardAction & {
+  subject: '画板' | 'Bug 看板' | '问题'
+  finish: (value?: string) => void
+}
 export type BugBoardInfo = { id: number; name: string }
 type BoardFile = { handle: FileSystemFileHandle | { name: string; folder: string }; contents: string }
 type Picker = { showDirectoryPicker?: (options: { mode: 'readwrite' }) => Promise<FileSystemDirectoryHandle> }
@@ -142,9 +145,9 @@ class Workspace {
       throw Error('请先完成编辑或导入')
   }
 
-  private async ask(action: BoardAction, bugs = false) {
+  private async ask(action: BoardAction, subject: BoardRequest['subject'] = '画板') {
     const value = await new Promise<string | undefined>(finish => {
-      this.request = { ...action, bugs, finish }
+      this.request = { ...action, subject, finish }
       b.render()
     })
     this.request = undefined
@@ -261,7 +264,7 @@ class Workspace {
 
   createBugBoard() {
     return this.run(async () => {
-      const name = await this.ask({ kind: 'create', name: '' }, true)
+      const name = await this.ask({ kind: 'create', name: '' }, 'Bug 看板')
       if (!name) return
       const result = await remote.request([this.folder!.name, 'bugs', 'boards'], {
         method: 'POST',
@@ -276,7 +279,7 @@ class Workspace {
 
   renameBugBoard(item: BugBoardInfo) {
     return this.run(async () => {
-      const name = await this.ask({ kind: 'rename', name: item.name }, true)
+      const name = await this.ask({ kind: 'rename', name: item.name }, 'Bug 看板')
       if (!name || name === item.name) return
       const result = await remote.request([this.folder!.name, 'bugs', 'boards', String(item.id)], {
         method: 'PATCH',
@@ -292,13 +295,19 @@ class Workspace {
   removeBugBoard(item: BugBoardInfo) {
     return this.run(async () => {
       const folder = this.folder!.name
-      const answer = await this.ask({ kind: 'delete', name: item.name, folder }, true)
+      const answer = await this.ask({ kind: 'delete', name: item.name, folder }, 'Bug 看板')
       if (answer === undefined) return
       await remote.request([folder, 'bugs', 'boards', String(item.id)], { method: 'DELETE' })
       this.bugBoards = this.bugBoards.filter(other => other.id !== item.id)
       if (this.bugBoard?.id === item.id) this.showBugs(this.bugBoards[0])
       b.toast('已删除 Bug 看板「' + item.name + '」')
     })
+  }
+
+  async confirmBugDeletion(board: string, name: string) {
+    if (this.pending || this.request) return false
+    const answer = await this.ask({ kind: 'delete', name, folder: board }, '问题')
+    return answer !== undefined
   }
 
   openFolder() {

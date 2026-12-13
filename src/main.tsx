@@ -244,8 +244,9 @@ function BoardDialog({ request }: { request: BoardRequest }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const input = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState(request.name)
-  const name = request.bugs ? value.trim() : value.trim().replace(/\.board\.json$/i, '').trim()
-  const subject = request.bugs ? 'Bug 看板' : '画板'
+  const { subject } = request
+  const bugBoard = subject === 'Bug 看板'
+  const name = bugBoard ? value.trim() : value.trim().replace(/\.board\.json$/i, '').trim()
   const deleting = request.kind === 'delete'
   const action = { delete: '永久删除', copy: '另存为', create: '新建', rename: '重命名' }[request.kind]
 
@@ -286,16 +287,18 @@ function BoardDialog({ request }: { request: BoardRequest }) {
         </h2>
         {deleting ? (
           <p id="board-delete-description">
-            将永久删除「{request.folder}」中的{subject}<strong>「{request.name}」</strong>{request.bugs && '及全部问题、附件和修复记录'}。此操作无法撤销。
+            将永久删除「{request.folder}」中的{subject}<strong>「{request.name}」</strong>
+            {bugBoard && '及全部问题、附件和修复记录'}
+            {subject === '问题' && '及其附件和修复记录'}。此操作无法撤销。
           </p>
         ) : (
           <input
             ref={input}
             value={value}
             onChange={event => setValue(event.target.value)}
-            aria-label={request.bugs ? 'Bug 看板名称' : '画板文件名'}
+            aria-label={bugBoard ? 'Bug 看板名称' : '画板文件名'}
             placeholder={'输入' + subject + '名称'}
-            maxLength={request.bugs ? 80 : undefined}
+            maxLength={bugBoard ? 80 : undefined}
           />
         )}
         <div className="board-dialog-actions">

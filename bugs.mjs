@@ -290,10 +290,28 @@ export function bugRoutes(router) {
       }),
     )
   })
-  router.get([root + '/:id', scoped + '/:id'], (req, res) => {
-    const parsed = z.coerce.number().int().positive().safeParse(req.params.id)
+  router.param('id', (req, res, next, value) => {
+    const parsed = z.coerce.number().int().positive().safeParse(value)
     if (!parsed.success) return res.sendStatus(400)
-    res.json(database(res.locals.folder, (db) => read(db, parsed.data, true, res.locals.board)))
+    res.locals.bugId = parsed.data
+    next()
+  })
+  router.get([root + '/:id', scoped + '/:id'], (req, res) => {
+    const { folder, board, bugId } = res.locals
+    res.json(database(folder, (db) => read(db, bugId, true, board)))
+  })
+  router.delete(scoped + '/:id', express.json({ limit: '4kb' }), (req, res) => {
+    const expected = version.safeParse(req.body?.version)
+    if (!expected.success) return res.sendStatus(400)
+    const { folder, board, bugId } = res.locals
+    const deleted = database(folder, (db) => {
+      const result = db
+        .prepare("DELETE FROM bugs WHERE board=? AND id=? AND version=? AND status='blocked'")
+        .run(board, bugId, expected.data)
+      if (!result.changes) read(db, bugId, false, board)
+      return result.changes
+    })
+    res.sendStatus(deleted ? 204 : 409)
   })
   const newReport = report
     .extend({

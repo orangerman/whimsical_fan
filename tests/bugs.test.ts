@@ -107,6 +107,35 @@ test('Bug queue isolates projects and rejects stale reports, competing claims an
   assert.equal(reopened.history.length, 7)
 })
 
+test('Only the current version of a blocked bug can be deleted from its own board', async (t) => {
+  const { url, headers, call } = await fixture(t)
+  const scope = url + '/boards/1'
+  const report = { title: '重复问题', attachments: [{ name: 'test.log', data: 'data:text/plain;base64,YQ==' }] }
+  const create = async () =>
+    (await fetch(scope, { method: 'POST', headers, body: JSON.stringify({ report }) })).json()
+  const bug = await create()
+  const other = await create()
+  const path = scope + '/' + bug.id
+  const remove = (version: number) =>
+    fetch(path, { method: 'DELETE', headers, body: JSON.stringify({ version }) })
+  const worker = { board: 1, id: bug.id, session: 'dev' }
+  assert.equal((await remove(bug.version)).status, 409)
+  const claim = call('claim_bug', { ...worker, version: bug.version })
+  assert.equal((await remove(claim.version)).status, 409)
+  const blocked = call('update_bug', { ...worker, version: claim.version, status: 'blocked', message: '缺少步骤' })
+  const request = { method: 'DELETE', headers, body: JSON.stringify({ version: blocked.version }) }
+  assert.equal((await fetch(path, { method: 'DELETE' })).status, 401)
+  assert.equal((await fetch(path, { method: 'DELETE', headers })).status, 400)
+  assert.equal((await fetch(url + '/boards/2/' + bug.id, request)).status, 404)
+  assert.equal((await remove(claim.version)).status, 409)
+  assert.deepEqual((await (await fetch(path, { headers })).json()).attachments, report.attachments)
+  assert.equal((await remove(blocked.version)).status, 204)
+  assert.equal((await remove(blocked.version)).status, 404)
+  assert.equal((await fetch(path, { headers })).status, 404)
+  assert.throws(() => call('get_bug', { board: 1, id: bug.id, attachment: 0 }))
+  assert.deepEqual(call('list_bugs', { board: 1 }).bugs.map((item) => item.id), [other.id])
+})
+
 test('Renaming a bug board preserves its ID, reports, attachments and current claim', async (t) => {
   const { url, headers, call } = await fixture(t)
   const boards = url + '/boards'
