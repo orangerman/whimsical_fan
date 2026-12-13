@@ -408,7 +408,7 @@ type ButtonProps = {
   size?: number
   active?: boolean
   disabled?: boolean
-  onClick: () => void
+  onClick: React.MouseEventHandler<HTMLButtonElement>
   children?: ReactNode
   shortcut?: string
   className?: string

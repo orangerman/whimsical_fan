@@ -898,10 +898,6 @@ aside strong,
 .nib.eraser:after {
   display: none;
 }
-.pen-colors {
-  bottom: 0;
-  left: 52px;
-}
 .footer {
   position: absolute;
   right: 12px;
@@ -951,6 +947,12 @@ aside strong,
   max-height: calc(100% - 70px);
   overflow: auto;
   overscroll-behavior: contain;
+}
+.popup.pen-colors {
+  max-height: calc(100% - 16px);
+}
+.pen-colors .colors {
+  grid-template-columns: repeat(auto-fit, minmax(28px, 1fr));
 }
 .row,
 .toolbar .row {

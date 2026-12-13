@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { board as b, type CardDraft } from './board.ts'
 import { workspace, boardLabel, extension, type BugBoardInfo } from './workspace.ts'
 import { ProjectPicker } from './ProjectPicker.tsx'
@@ -75,7 +76,39 @@ function Library({ name }: { name: string }) {
   )
 }
 function Pens() {
-  const [color, set] = useState(false)
+  const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null)
+  const colors = useRef<HTMLDivElement>(null)
+  // Mount the palette outside the scrolling toolbar so the canvas bounds its size.
+  const canvas = anchor?.closest('main')
+
+  function toggleColors(event: React.MouseEvent<HTMLButtonElement>) {
+    setAnchor(anchor ? null : event.currentTarget)
+  }
+
+  useLayoutEffect(() => {
+    const popup = colors.current
+    if (!popup || !anchor || !canvas) return
+    const toolbar = anchor.closest<HTMLElement>('.toolbar')!
+    const gap = 8
+    const left = toolbar.offsetLeft + toolbar.offsetWidth + gap
+    const fitsRight = left + popup.offsetWidth <= b.width - gap
+    popup.style.left = (fitsRight ? left : gap) + 'px'
+
+    const alignToButton = () => {
+      const y = anchor.getBoundingClientRect().top - canvas.getBoundingClientRect().top
+      const height = popup.offsetHeight
+      let top = y + (anchor.offsetHeight - height) / 2
+      if (!fitsRight) {
+        const above = y - height - gap
+        top = above >= gap ? above : y + anchor.offsetHeight + gap
+      }
+      popup.style.top = clamp(top, gap, b.height - height - gap) + 'px'
+    }
+    alignToButton()
+    toolbar.addEventListener('scroll', alignToButton)
+    return () => toolbar.removeEventListener('scroll', alignToButton)
+  }, [anchor, canvas, b.width, b.height])
+
   return (
     <>
       {(['stroke', 'highlighter', 'eraser', 'select'] as const).map((k) => (
@@ -118,7 +151,7 @@ function Pens() {
         </Btn>
       ))}
       <hr />
-      <Btn label="马克笔配色" className="marker-grid" onClick={() => set(!color)}>
+      <Btn label="马克笔配色" className="marker-grid" onClick={toggleColors}>
         {[
           '#ffffff',
           '#70aeff',
@@ -136,20 +169,21 @@ function Pens() {
           <i key={color} style={{ background: color }} />
         ))}
       </Btn>
-      <Btn label="画笔颜色" onClick={() => set(!color)}>
+      <Btn label="画笔颜色" onClick={toggleColors}>
         <i className="swatch" style={{ background: b.penColor }} />
       </Btn>
-      {color && (
-        <div className="popup surface pen-colors">
+      {canvas && createPortal(
+        <div ref={colors} className="popup surface pen-colors">
           <Colors
             value={b.penColor}
             onPick={(c) => {
               b.penColor = c
-              set(false)
+              setAnchor(null)
               b.render()
             }}
           />
-        </div>
+        </div>,
+        canvas,
       )}
     </>
   )
