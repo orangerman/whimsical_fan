@@ -335,22 +335,27 @@
   font-weight: 600;
   padding: 1px 7px;
   border-radius: 5px;
+}
+.detail-top > span:not(.spacer),
+.payload code {
   background: color-mix(in srgb, currentColor 14%, transparent);
 }
 
-.bugs .P0,
+.bugs .P0 {
+  background: #bb3535;
+  color: white;
+}
+.bugs :is(.P1, .P2, .P3) {
+  background: color-mix(in srgb, currentColor 14%, var(--header));
+}
 .bugs .P1,
 .bugs [role='alert'],
 .payload code {
   color: #ff918e;
 }
-.light .bugs :is(.P0, .P1, [role='alert']),
+.light .bugs :is(.P1, [role='alert']),
 .light .payload code {
   color: #b52d28;
-}
-.bugs .P0 {
-  background: #bb3535;
-  color: white;
 }
 .bugs .P2 {
   color: var(--blue);
