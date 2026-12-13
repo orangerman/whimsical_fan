@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { board as b } from './board.ts'
-import { workspace, extension, type BugBoardInfo } from './workspace.ts'
+import { workspace, boardLabel, type BugBoardInfo } from './workspace.ts'
 import { ProjectPicker } from './ProjectPicker.tsx'
 import { Columns3 } from 'lucide-react'
 import {
@@ -323,7 +323,7 @@ export function Header() {
     if (name) b.commit(b.items, '重命名画板', b.selection, name)
   }
   return (
-    <header>
+    <header inert={!!workspace.opening}>
       <Btn label="切换侧边栏" icon="sidebar" size={16} onClick={() => run('Toggle sidebar')} />
       <em />
       <button
@@ -476,10 +476,7 @@ export function Sidebar() {
               {workspace.files.map(({ name, title }) => {
                 const current = workspace.active?.handle.name === name
                 const active = !workspace.bugBoard && current
-                const base = name.slice(0, -extension.length)
-                const heading = (current ? b.scene.name : title) || base
-                const renamed = heading !== base
-                const label = renamed ? heading + '（' + name + '）' : base
+                const { heading, renamed, label } = boardLabel(name, current ? b.scene.name : title)
                 return (
                   <div key={name} className={'board-file' + (active ? ' chosen' : '')}>
                     <button className="row" title={renamed ? label : name} aria-current={active} onClick={() => {

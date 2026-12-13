@@ -46,7 +46,7 @@ function Stage() {
   const input = useRef<HTMLTextAreaElement>(null)
   // A real input lets the canvas receive composing text before an editor exists.
   useLayoutEffect(() => {
-    if (b.presentation >= 0) input.current?.blur()
+    if (workspace.opening || b.presentation >= 0) input.current?.blur()
     else if (
       !b.panel &&
       !b.menu &&
@@ -58,7 +58,7 @@ function Stage() {
       input.current?.focus({ preventScroll: true })
   })
   function insert(value: string) {
-    if (!value || b.busy || b.edit || b.presentation >= 0) return
+    if (!value || workspace.opening || b.busy || b.edit || b.presentation >= 0) return
     if (b.current) b.startEdit(b.current, { initial: value })
     else {
       const item = b.make('text', b.snap(b.world(b.middle)))
@@ -331,7 +331,7 @@ function App() {
       style={{ '--accent': accent[b.mode] } as CSSProperties}
     >
       {!showing && !bugs && <Header />}
-      <div className="layout">
+      <div className="layout" inert={!!workspace.opening}>
         {b.side && !showing && <Sidebar />}
         {b.side && bugs && <button className="bug-shade" aria-label="收起侧边栏" onClick={() => {
           b.side = false
@@ -368,6 +368,16 @@ function App() {
         </main>
       </div>
       {workspace.request && <BoardDialog request={workspace.request} />}
+      {workspace.opening && (
+        <div
+          className="board-loading"
+          role="status"
+          onDragOver={event => event.preventDefault()}
+          onDrop={event => event.preventDefault()}
+        >
+          <div className="surface">正在加载画板「{workspace.opening}」…</div>
+        </div>
+      )}
       <div role="tooltip" id="tip" />
     </div>
   )
