@@ -445,7 +445,6 @@ aside strong,
 .light .dotted.card {
   --dot: #ced5de;
 }
-.light .toolbar,
 .light .float,
 .light .popup,
 .light .finder,
@@ -504,7 +503,9 @@ aside strong,
 }
 .toolbar {
   position: absolute;
-  top: 12px;
+  inset-block: 0;
+  margin-block: auto;
+  height: fit-content;
   left: 12px;
   width: 44px;
   z-index: 12;
@@ -552,6 +553,11 @@ aside strong,
 .modes button.active {
   background: black;
   color: color-mix(in srgb, var(--accent), white 34%);
+}
+.light .modes button.active {
+  background: var(--panel);
+  color: var(--accent);
+  box-shadow: 0 1px 3px #1a263320;
 }
 .primary-tools {
   padding: 6px 6px 5px;
