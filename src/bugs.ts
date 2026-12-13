@@ -41,6 +41,7 @@ export type Activity = {
   time: number
   message: string
   session?: string
+  branch?: string
   files?: string[]
   tests?: string
   commit?: string
@@ -51,6 +52,7 @@ export type Bug = Report & {
   created: number
   status: Status
   session: string | null
+  branch: string | null
   history: Activity[]
 }
 export type Summary = Pick<
@@ -63,9 +65,10 @@ export type Summary = Pick<
   | 'created'
   | 'status'
   | 'session'
+  | 'branch'
   | 'endpoint'
   | 'method'
-> & { message: string; attachmentCount: number; matches?: boolean }
+> & { attachmentCount: number; matches?: boolean }
 
 export function bugSearchTerm(query: string) {
   const term = query.trim().toLowerCase()
