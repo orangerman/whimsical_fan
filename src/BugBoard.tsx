@@ -647,7 +647,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
       }
       fold(folded.filter((s) => s !== saved.status))
       setDetail(undefined)
-      select(saved.id)
+      open(editing === 'create' ? undefined : saved.id)
       edit(undefined)
       reload((n) => n + 1)
     } catch (e) {
