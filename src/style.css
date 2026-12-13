@@ -34,6 +34,7 @@
   --fg: #1b2430;
   --sub: #526477;
   --muted: #75869a;
+  --blue: #2265b3;
   --field: #f3f5f8;
   --dot: #e6e9ee;
   --major: #d7dde4;
@@ -110,10 +111,17 @@ button {
   white-space: nowrap;
   touch-action: manipulation;
 }
-button:hover,
-button.chosen {
+button:hover:where(:enabled) {
   background: var(--raised);
   color: var(--fg);
+}
+button.chosen,
+.footer button.active {
+  background: color-mix(in srgb, var(--blue) 16%, var(--panel));
+  color: color-mix(in srgb, var(--blue) 60%, var(--fg));
+}
+button.chosen {
+  box-shadow: inset 3px 0 var(--blue);
 }
 button.active {
   background: var(--active);
@@ -170,7 +178,7 @@ button.primary {
   padding: 0 14px;
   height: 34px;
 }
-button.primary:hover {
+button.primary:enabled:hover {
   filter: brightness(1.12);
 }
 p {
@@ -258,7 +266,9 @@ header {
   border-color: var(--border);
 }
 header > button:first-child,
-.location {
+.location,
+.board-name,
+header .rename {
   color: var(--fg);
 }
 header > em {
@@ -273,15 +283,6 @@ header > em {
 }
 .light .slash {
   color: #d3dbe4;
-}
-.board-name {
-  font-size: 13.5px;
-  position: relative;
-  left: -1px;
-  top: -1px;
-}
-.light .board-name {
-  color: #99a9ba;
 }
 .light .stage {
   --blue: #4286eb;
@@ -303,7 +304,10 @@ header > em {
   color: #b16aff;
 }
 .board-name {
-  color: var(--muted);
+  font-size: 13.5px;
+  position: relative;
+  left: -1px;
+  top: -1px;
   font-weight: 600;
   max-width: 42vw;
   white-space: nowrap;
@@ -534,24 +538,6 @@ aside strong,
 }
 .light .dotted.card {
   --dot: #ced5de;
-}
-.light .float,
-.light .popup,
-.light .finder,
-.light #tip {
-  --panel: #2c3743;
-  --raised: #3d4958;
-  --border: #424d5a;
-  --hover: #4a5766;
-  --fg: #f9fbff;
-  --sub: #b6c2cf;
-  --muted: #8d9baa;
-  --field: #10171e;
-  color: var(--fg);
-  color-scheme: dark;
-}
-.light .finder {
-  --header: #1b222c;
 }
 .light .footer .strip {
   box-shadow: 0 2px 5px #1a263312;
@@ -928,12 +914,7 @@ aside strong,
 .footer .strip button.percentage {
   width: 48px;
 }
-.footer button.active {
-  color: var(--blue);
-  background: var(--raised);
-}
-.footer button:hover,
-.float button:hover {
+:is(.footer, .float-line) button:enabled:not(.active):hover {
   background: var(--hover);
 }
 .popup,
@@ -975,7 +956,9 @@ aside strong,
 .row > kbd {
   margin-left: auto;
   font-size: 11px;
-  background: #ffffff10;
+}
+.row:is(:hover, .chosen) > kbd {
+  background: var(--panel);
 }
 .toolbar .row {
   margin: 1px 0;
@@ -988,8 +971,7 @@ aside strong,
   flex-direction: column;
 }
 .toolbar .row:hover,
-.row:hover,
-.row.chosen {
+label.row:hover {
   background: var(--raised);
 }
 .popup hr {
@@ -1019,10 +1001,6 @@ aside strong,
   padding: 0 9px 1px 10px;
   font-weight: 600;
 }
-.panel-zoom .row kbd {
-  background: #4f5c6b;
-  color: var(--fg);
-}
 .toolbar.components .row,
 .toolbar.components .find input {
   font-size: 14.5px;
@@ -1033,11 +1011,7 @@ aside strong,
   height: 20px;
   min-width: 20px;
   line-height: 16px;
-  color: var(--muted);
   transform: translate(2px, 1px);
-}
-.panel-zoom .row.chosen {
-  background: transparent;
 }
 .panel-zoom .row:nth-last-child(-n + 5) svg {
   width: 8px;
@@ -1046,7 +1020,7 @@ aside strong,
   color: var(--muted);
 }
 .panel-zoom .row.chosen svg {
-  color: var(--fg);
+  color: inherit;
 }
 .toggle {
   background: var(--hover);
@@ -1062,6 +1036,9 @@ aside strong,
   background: #eef1f6;
   border-radius: 50%;
   display: block;
+}
+.light .toggle {
+  background: var(--muted);
 }
 .toggle.on {
   background: #4387d5;
