@@ -172,7 +172,7 @@ export const setLink = (url: string) => {
 export function down(e: ReactPointer<HTMLDivElement>) {
   if (e.button === 2) return
   const el = e.target as Element
-  if (el.closest('video, .edit-field, .float, .popup, .no-drag')) return
+  if (el.closest('.edit-field, .float, .popup, .no-drag')) return
   const link = el.closest('a')
   if (link) {
     e.preventDefault()
