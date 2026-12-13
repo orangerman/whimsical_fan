@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type CSSProperties } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react'
 import { createRoot } from 'react-dom/client'
 import '@fontsource/barlow/latin-500.css'
 import '@fontsource/barlow/latin-600.css'
@@ -6,7 +6,7 @@ import '@fontsource/barlow/latin-700.css'
 import './style.css'
 import './canvas.css'
 import { board as b } from './board.ts'
-import { workspace } from './workspace.ts'
+import { workspace, type BoardRequest } from './workspace.ts'
 import { remote } from './remote.ts'
 import { accent } from './catalog.ts'
 import { bindKeys, importFiles } from './commands.ts'
@@ -219,6 +219,69 @@ function Stage() {
     </div>
   )
 }
+function BoardDialog({ request }: { request: BoardRequest }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const input = useRef<HTMLInputElement>(null)
+  const [value, setValue] = useState(request.name)
+  const name = value.trim().replace(/\.board\.json$/i, '').trim()
+  const deleting = request.kind === 'delete'
+  const action = deleting ? '永久删除' : request.kind === 'copy' ? '另存为' : '新建'
+
+  useLayoutEffect(() => {
+    dialog.current!.showModal()
+    input.current?.select()
+  }, [])
+
+  function finish(value?: string) {
+    dialog.current!.close()
+    request.finish(value)
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      className="board-dialog"
+      aria-labelledby="board-dialog-title"
+      aria-describedby={deleting ? 'board-delete-description' : undefined}
+      onCopy={event => event.stopPropagation()}
+      onCut={event => event.stopPropagation()}
+      onPaste={event => event.stopPropagation()}
+      onCancel={() => finish()}
+      onClick={event => {
+        if (event.target === event.currentTarget) finish()
+      }}
+      onKeyDown={event => {
+        event.stopPropagation()
+        if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') event.preventDefault()
+      }}
+    >
+      <form onSubmit={event => {
+        event.preventDefault()
+        if (deleting || name) finish(deleting ? request.name : name)
+      }}>
+        <h2 id="board-dialog-title">{deleting ? '删除画板？' : request.kind === 'copy' ? '画板另存为' : '新建画板'}</h2>
+        {deleting ? (
+          <p id="board-delete-description">
+            将永久删除「{request.folder}」中的画板<strong>「{request.name}」</strong>。此操作无法撤销。
+          </p>
+        ) : (
+          <input
+            ref={input}
+            value={value}
+            onChange={event => setValue(event.target.value)}
+            aria-label="画板文件名"
+            placeholder="输入画板名称"
+          />
+        )}
+        <div className="board-dialog-actions">
+          <button type="button" onClick={() => finish()}>取消</button>
+          <button className={deleting ? 'primary danger' : 'primary'} disabled={!deleting && !name}>{action}</button>
+        </div>
+      </form>
+    </dialog>
+  )
+}
+
 function App() {
   useSyncExternalStore(b.subscribe, b.snapshot)
   useTimer()
@@ -261,6 +324,7 @@ function App() {
           )}
         </main>
       </div>
+      {workspace.request && <BoardDialog request={workspace.request} />}
       <div role="tooltip" id="tip" />
     </div>
   )
