@@ -739,6 +739,8 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const { submission, title, priority: quickPriority, busy } = useSyncExternalStore(drafts.subscribe, drafts.snapshot)
   const { setBusy, resetQuick } = drafts
   const quickReporter = submission && (localStorage.getItem(reporterKey) || '匿名')
+  const quickForm = useRef<HTMLFormElement>(null)
+  const quickTrigger = useRef<HTMLButtonElement>(null)
   const [autoPick, setAutoPick] = useState(saved?.autoPick ?? true)
   const [wide, setWide] = useState(false)
   const root = useRef<HTMLDivElement>(null)
@@ -779,6 +781,18 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const current = detail?.id === displayed?.id ? detail : undefined
   const index = displayed ? ordered.indexOf(displayed) : -1
   const workers = offline ? [] : (data?.listeners ?? [])
+
+  useEffect(() => {
+    if (!submission || busy) return
+    function cancelOutside(event: MouseEvent) {
+      const target = event.target as Node
+      if (!quickForm.current || quickForm.current.contains(target) || quickTrigger.current?.contains(target)) return
+      resetQuick()
+    }
+    // Wait for click so removing the form doesn't move a card out from under the pointer.
+    document.addEventListener('click', cancelOutside, true)
+    return () => document.removeEventListener('click', cancelOutside, true)
+  }, [submission, busy, resetQuick])
 
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => setWide(entry.contentRect.width > 760))
@@ -1276,7 +1290,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
                       </button>
                       <span className="spacer" />
                       {!list && status === 'pending' && (
-                        <button title="快速添加" aria-label="快速添加" disabled={busy} onClick={quickAdd}><Plus /></button>
+                        <button ref={quickTrigger} title="快速添加" aria-label="快速添加" disabled={busy} onClick={quickAdd}><Plus /></button>
                       )}
                       {status === 'done' && items.length > 0 && (
                         <button className="archive-all"
@@ -1291,7 +1305,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
                     {!closed && (
                       <div className="bug-rows">
                         {!list && status === 'pending' && submission && (
-                          <form className="bug-quick" onSubmit={e => {
+                          <form ref={quickForm} className="bug-quick" onSubmit={e => {
                             e.preventDefault()
                             if (!title.trim() || busy) return
                             const report = { title: title.trim(), reporter: quickReporter, priority: quickPriority }
