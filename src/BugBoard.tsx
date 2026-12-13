@@ -783,7 +783,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
                           key={b.id}
                           bug={b}
                           selected={b.id === active?.id}
-                          open={() => open(b.id)}
+                          open={() => open(b.id === active?.id ? undefined : b.id)}
                         />
                       ))}
                       {items.length > limit && (
