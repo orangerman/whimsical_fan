@@ -881,6 +881,12 @@
 .bug-quick input:focus-visible {
   outline: none;
 }
+.bug-quick-reporter {
+  margin-bottom: 8px;
+  color: var(--sub);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 .bug-quick .bug-line {
   gap: 4px;
 }
