@@ -113,11 +113,11 @@ function Payload({ name, value, code }: { name: string; value: string; code?: st
   )
 }
 
-function Detail({ bug, compact }: { bug: Bug; compact: boolean }) {
+function Detail({ bug }: { bug: Bug }) {
   return (
     <div className="bug-content">
       <div className="bug-description">
-        {!compact && <h2>{bug.title}</h2>}
+        <h2>{bug.title}</h2>
         <div className="bug-line meta">
           <span className={bug.priority}>{bug.priority}</span>
           {bug.reporter} · {new Date(bug.created).toLocaleString()}
@@ -450,12 +450,10 @@ function Card({
   bug,
   selected,
   open,
-  list,
 }: {
   bug: Summary
   selected: boolean
   open: () => void
-  list: boolean
 }) {
   const date = new Date(bug.created)
   const time =
@@ -465,6 +463,7 @@ function Card({
   return (
     <button
       className="bug-card"
+      data-bug-id={bug.id}
       aria-pressed={selected}
       onClick={open}
       title={bug.title + ' · ' + bug.reporter + ' · ' + bug.message}
@@ -472,7 +471,7 @@ function Card({
       <span className="issue-id">#{bug.id}</span>
       <strong>{bug.title}</strong>
       <i className={bug.priority}>{bug.priority}</i>
-      {!list && <span className="issue-author">{bug.reporter}</span>}
+      <span className="issue-author">{bug.reporter}</span>
       <time>{time}</time>
     </button>
   )
@@ -506,7 +505,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
   )
   const groups = states.map((status) => ({ status, items: shown.filter((b) => b.status === status) }))
   const ordered = groups.flatMap((group) => group.items)
-  const active = ordered.find((b) => b.id === selected) ?? (list ? ordered[0] : undefined)
+  const active = ordered.find((b) => b.id === selected)
   const current = detail?.id === active?.id ? detail : undefined
   const index = ordered.findIndex((item) => item === active)
   const workers = offline ? [] : (data?.listeners ?? [])
@@ -549,16 +548,21 @@ export default function BugBoard({ project, board }: { project: string; board: B
     return () => controller.abort()
   }, [active?.id, active?.version, editing, refresh])
 
-  useEffect(() => {
+  const detailPanel = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
     if (!active) return
-    document.querySelector('.bug-card[aria-pressed=true]')?.scrollIntoView({ block: 'nearest' })
-  }, [list, active?.id, active?.status])
+    document.querySelector('.bug-card[aria-pressed=true]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    if (!(document.activeElement instanceof HTMLInputElement)) detailPanel.current?.focus({ preventScroll: true })
+  }, [list, active?.id])
 
   function open(id?: number) {
     if (busy) return
     select(id)
     setError('')
-    if (!id) expand(false)
+    if (!id) {
+      expand(false)
+      requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`[data-bug-id="${selected}"]`)?.focus())
+    }
   }
   function switchView(next: boolean) {
     if (list === next) return
@@ -612,9 +616,19 @@ export default function BugBoard({ project, board }: { project: string; board: B
     }
   }
 
-  const compact = !list && !expanded
   return (
-    <div className="bugs">
+    <div
+      className="bugs"
+      onKeyDown={(event) => {
+        if (editing || !active || busy || event.nativeEvent.isComposing || event.altKey || event.metaKey || event.ctrlKey) return
+        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return
+        if (event.key === 'Escape') open()
+        else if (event.key === 'ArrowDown') navigate(1)
+        else if (event.key === 'ArrowUp') navigate(-1)
+        else return
+        event.preventDefault()
+      }}
+    >
       <div className="bug-head bug-line">
         <button
           title="切换侧边栏"
@@ -682,20 +696,22 @@ export default function BugBoard({ project, board }: { project: string; board: B
           </select>
         </label>
       </div>
-      <div
-        className={
-          'bug-body ' + (list ? 'inbox' : 'kanban') + (active && selected === active.id ? ' picked' : '')
-        }
-      >
-        <div className="bug-area">
+      <div className={'bug-body ' + (list ? 'inbox' : 'kanban') + (active ? ' picked' : '')}>
+        <div className="bug-area" inert={!!active && expanded}>
           {!data ? <p>加载中…</p> : !shown.length && (priority || query) ? <p>没有匹配的问题</p> : null}
           <div className={list ? 'bug-list' : 'bug-columns'}>
             {groups.map(({ status, items }) => {
               const collapsed = list && folded.includes(status)
+              const heading = (
+                <>
+                  <span className="bug-status"><i />{labels[status]}</span>
+                  <small>{items.length}</small>
+                </>
+              )
               return (
                 <section key={status} className={status}>
                   <h3 className="bug-line">
-                    {list && (
+                    {list ? (
                       <button
                         aria-label={labels[status]}
                         aria-expanded={!collapsed}
@@ -704,10 +720,9 @@ export default function BugBoard({ project, board }: { project: string; board: B
                         }
                       >
                         {collapsed ? <ChevronRight /> : <ChevronDown />}
+                        {heading}
                       </button>
-                    )}
-                    <i />
-                    {labels[status]} <small>{items.length}</small>
+                    ) : heading}
                   </h3>
                   {!collapsed && (
                     <div className="bug-rows">
@@ -715,7 +730,6 @@ export default function BugBoard({ project, board }: { project: string; board: B
                         <Card
                           key={b.id}
                           bug={b}
-                          list={list}
                           selected={b.id === active?.id}
                           open={() => open(b.id)}
                         />
@@ -734,10 +748,16 @@ export default function BugBoard({ project, board }: { project: string; board: B
           </div>
         </div>
         {active && (
-          <div key={active.id} className={'bug-detail ' + (expanded ? 'expanded' : '')}>
+          <div
+            key={active.id}
+            ref={detailPanel}
+            tabIndex={-1}
+            role="region"
+            aria-label={'问题详情 #' + active.id}
+            className={'bug-detail ' + (expanded ? 'expanded' : '')}
+          >
             <div className="bug-line detail-top">
               <b>#{active.id}</b>
-              {compact && <strong title={active.title}>{active.title}</strong>}
               <span className={active.status}>{labels[active.status]}</span>
               <div className="spacer" />
               {current &&
@@ -768,24 +788,15 @@ export default function BugBoard({ project, board }: { project: string; board: B
                     {current.status === 'working' ? '重新排队' : '重新打开'}
                   </button>
                 ))}
-              {list ? (
-                <>
-                  <button aria-label="上一条" disabled={index <= 0} onClick={() => navigate(-1)}>
-                    <ChevronUp />
-                  </button>
-                  <button
-                    aria-label="下一条"
-                    disabled={index >= ordered.length - 1}
-                    onClick={() => navigate(1)}
-                  >
-                    <ChevronDown />
-                  </button>
-                </>
-              ) : (
-                <button aria-label={expanded ? '收起详情' : '展开详情'} onClick={() => expand(!expanded)}>
-                  {expanded ? <Minimize2 /> : <Maximize2 />}
-                </button>
-              )}
+              <button title="上一条 (↑)" aria-label="上一条" disabled={index <= 0} onClick={() => navigate(-1)}>
+                <ChevronUp />
+              </button>
+              <button title="下一条 (↓)" aria-label="下一条" disabled={index >= ordered.length - 1} onClick={() => navigate(1)}>
+                <ChevronDown />
+              </button>
+              <button className="expand-detail" aria-label={expanded ? '收起详情' : '展开详情'} onClick={() => expand(!expanded)}>
+                {expanded ? <Minimize2 /> : <Maximize2 />}
+              </button>
               <button className="close-detail" aria-label="关闭详情" onClick={() => open()}>
                 <X />
               </button>
@@ -803,7 +814,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
                 </button>
               </p>
             )}
-            {current ? <Detail bug={current} compact={compact} /> : !error && <p>正在读取问题…</p>}
+            {current ? <Detail bug={current} /> : !error && <p>正在读取问题…</p>}
           </div>
         )}
       </div>
