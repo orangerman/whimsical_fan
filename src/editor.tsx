@@ -85,7 +85,7 @@ export function finishEdit(el: HTMLDivElement, edit: Edit, cancel = false) {
       const cellHtml = { ...i.cellHtml }
       if (html) cellHtml[key] = html
       else delete cellHtml[key]
-      board.patch({ cells, cellHtml }, [i.id])
+      board.patch({ cells, cellHtml, ...(i.erDomain && !r && !c ? { text } : {}) }, [i.id])
     }
   } else if (edit.label !== undefined) {
     const labels = i.labels!.map((l, k) => (k === edit.label ? { ...l, text } : l)).filter((l) => l.text)

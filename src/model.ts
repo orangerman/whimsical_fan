@@ -130,6 +130,7 @@ export function validate(items: Item[]) {
       }
     }
     if (i.type === 'stroke' && !i.points?.length) throw Error('Stroke needs points')
+    if (i.erDomain && (i.type !== 'table' || i.cells?.[0]?.length !== 2)) throw Error('ER entities require two columns')
     if (i.type === 'table' && (!i.cells?.[0]?.length || i.cells.some((row) => row.length !== i.cells![0].length)))
       throw Error('Provide rectangular cells')
     if (i.parent) {
@@ -329,7 +330,7 @@ export function autoLayout(items: Item[], ids: string[], direction = 'LR') {
   if (!nodes.length) return items
   const area = sceneBox(nodes)
   const graph = new Graph({ multigraph: false })
-    .setGraph({ rankdir: direction, nodesep: 48, ranksep: 96 })
+    .setGraph({ rankdir: direction, nodesep: 48, ranksep: nodes.some((i) => i.erDomain) ? 200 : 96 })
     .setDefaultEdgeLabel(() => ({}))
   for (const i of nodes) graph.setNode(i.id, { width: i.w, height: i.h })
   for (const i of items) {

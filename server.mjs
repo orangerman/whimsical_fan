@@ -18,7 +18,7 @@ const id = z
   .refine((value) => !['__proto__', 'prototype', 'constructor'].includes(value))
 const point = z.strictObject({ x: z.number(), y: z.number() })
 const color = z.string().regex(/^(#(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})|transparent)$/i)
-const tip = z.enum(['none', 'arrow', 'triangle', 'dot', 'circle', 'diamond', 'filledDiamond', 'bar', 'many'])
+const tip = z.enum(['none', 'arrow', 'triangle', 'dot', 'circle', 'diamond', 'filledDiamond', 'bar', 'many', 'one', 'zeroOrOne', 'oneOrMany', 'zeroOrMany'])
 const end = z.union([
   id,
   point,
@@ -140,11 +140,11 @@ function icons() {
 }
 const definitions = {
   import_mermaid: [
-    'Convert Mermaid source into editable board items and fit them in view. Supports flowchart, sequenceDiagram, mindmap, kanban and common structured diagrams.',
+    'Convert Mermaid source into editable board items and fit them in view. Supports flowchart, erDiagram, sequenceDiagram, mindmap, kanban and common structured diagrams.',
     { ...common, source: z.string().min(1), at: point.optional(), fit: z.boolean().optional() },
   ],
   export_mermaid: [
-    'Read a flowchart or sequence representation of board objects.',
+    'Read a Mermaid ER, flowchart or sequence representation of board objects.',
     { session, ids: ids.optional() },
   ],
   search_icons: [

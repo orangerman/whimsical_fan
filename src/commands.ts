@@ -608,6 +608,10 @@ export function pasteText(text: string, format = 'Auto') {
     const dest = b.current.cells
     const width = Math.max(dest[0].length, c + cells[0].length),
       height = Math.max(dest.length, r + cells.length)
+    if (b.current.erDomain && width > 2) {
+      b.toast('ER tables use two columns: field and type')
+      return
+    }
     const next = Array.from({ length: height }, (_, y) =>
       Array.from({ length: width }, (_, x) => cells[y - r]?.[x - c] ?? dest[y]?.[x] ?? ''),
     )

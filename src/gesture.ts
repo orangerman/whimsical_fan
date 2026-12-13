@@ -83,6 +83,7 @@ export const overlay: {
   ghost?: Item
   edge?: Item
   hover?: string
+  erRow?: number
   guides: Guide[]
   measure?: Box
   lasso?: Point[]
@@ -396,8 +397,11 @@ export function move(e: ReactPointer<HTMLDivElement>) {
     } else {
       const item = hit(e.target as Element)
       const hover = b.tool === 'connector' ? attach(b.shown, p, 8 / b.view.z).id : item?.id
-      if (overlay.hover !== hover || overlay.ghost || e.altKey !== !!overlay.measure) {
+      const cell = item?.erDomain ? dataset(e.target as Element, 'cell') : undefined
+      const row = cell ? Number(cell.split(',')[0]) : undefined
+      if (overlay.erRow !== row || overlay.hover !== hover || overlay.ghost || e.altKey !== !!overlay.measure) {
         overlay.ghost = undefined
+        overlay.erRow = row
         overlay.hover = hover
         overlay.measure = e.altKey && item && b.current && item.id !== b.current.id ? item : undefined
         refresh()
@@ -527,6 +531,8 @@ export function up(e: ReactPointer<HTMLDivElement>) {
     case 'connect':
       if (item && (!g.moved || item.type === 'mind')) b.quick(item, g.side!, e.shiftKey)
       else if (edge) {
+        if (b.index.get(edge.a?.id || '')?.erDomain && b.index.get(edge.b?.id || '')?.erDomain)
+          Object.assign(edge, { erRelation: true, start: 'one', end: 'zeroOrMany', weight: 2, fontSize: 14 })
         b.add(edge)
         b.render()
       } else b.close()

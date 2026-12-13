@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { board as b } from './board.ts'
 import { cardColors, isShape, notes, palette, shapes, title } from './catalog.ts'
 import { chooseFile, labelFor, run, shortcut } from './commands.ts'
+import { convertEntity } from './er.ts'
 import { commitEditor } from './editor.tsx'
 import { anchor, endpoints, indexItems, itemBox, route, sides, sizes } from './geometry.ts'
 import { clearGhost, ghostFor, overlay } from './gesture.ts'
@@ -132,6 +133,7 @@ function TableHandles({ i }: { i: Item }) {
     <>
       {(['row', 'col'] as const).map((axis) => {
         const col = axis === 'col'
+        if (i.erDomain && col) return null
         let pos = 0
         return sizes(i, axis).map((value, k) => {
           pos += value * z
@@ -141,7 +143,7 @@ function TableHandles({ i }: { i: Item }) {
               <button
                 className="cell-grab no-drag"
                 aria-label={'Select ' + label}
-                draggable
+                draggable={!i.erDomain || k > 0}
                 onDragStart={(e) => e.dataTransfer.setData('text/board-' + axis, String(k))}
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={(e) => {
@@ -423,6 +425,7 @@ export function ActionList({ close }: { close: () => void }) {
     </>
   )
 }
+const erTips: Tip[] = ['one', 'zeroOrOne', 'oneOrMany', 'zeroOrMany']
 const tips: Tip[] = ['none', 'arrow', 'triangle', 'dot', 'circle', 'diamond', 'filledDiamond', 'bar', 'many']
 export function FloatBar() {
   const i = b.current
@@ -529,8 +532,21 @@ export function FloatBar() {
               {small('Solid background', 'square', () => patch({ fill: '#2c3743' }), i.fill !== 'transparent')}
             </div>
           </>
+        ) : table && i.erDomain ? (
+          <>
+            {small('Business domain', 'section', () => {
+              const name = window.prompt('Business domain', i.erDomain)?.trim()
+              if (name) b.patch({ erDomain: name })
+            })}
+            {small('Add field', 'plus', () => tableEdit(i, 'row', 'insert', (b.cell?.[0] ?? i.cells!.length - 1) + 1))}
+            {b.cell && b.cell[0] > 0 && small('Delete field', 'trash', () => tableEdit(i, 'row', 'delete', b.cell![0]))}
+            <em />
+          </>
         ) : table ? (
           <>
+            {i.cells![0].length === 2 && small('Convert to ER entity', 'table', () => {
+              b.commit(convertEntity(b.items, i), 'Convert to ER entity')
+            })}
             {fontSize}
             <em />
             {chooseColor('fill', 'Fill')}
@@ -694,7 +710,7 @@ export function FloatBar() {
             <em />
             {small(i.symbol && !i.instance ? 'Create instance' : 'Duplicate', 'copy', () => b.duplicate())}
             {table
-              ? small('Text formatting', 'text', () => text(true))
+              ? !i.erDomain && small('Text formatting', 'text', () => text(true))
               : small('Add link', 'link', () => b.toggle('url'))}
             <em />
             {small('More options', 'options', () => toggle('more'))}
@@ -779,10 +795,10 @@ export function FloatBar() {
             </>
           )}
           {['start', 'end'].includes(sub) &&
-            tips.map((t) => (
+            (i.erRelation ? erTips : tips).map((t) => (
               <Row
                 key={t}
-                name={t}
+                name={title(t)}
                 active={i[sub as 'start' | 'end'] === t}
                 onClick={() => {
                   b.patch({ [sub]: t })
@@ -841,12 +857,13 @@ export function TableMenu({ i }: { i: Item }) {
   return (
     <>
       {(['row', 'col'] as const).map((axis) => {
+        if (i.erDomain && axis === 'col') return null
         const pos = axis === 'row' ? r : c
         return (
           <div key={axis}>
-            <Row name={'Insert ' + axis + ' before'} onClick={() => tableEdit(i, axis, 'insert', pos)} />
+            {(!i.erDomain || pos > 0) && <Row name={'Insert ' + axis + ' before'} onClick={() => tableEdit(i, axis, 'insert', pos)} />}
             <Row name={'Insert ' + axis + ' after'} onClick={() => tableEdit(i, axis, 'insert', pos + 1)} />
-            <Row name={'Delete ' + axis} onClick={() => tableEdit(i, axis, 'delete', pos)} />
+            {(!i.erDomain || pos > 0) && <Row name={'Delete ' + axis} onClick={() => tableEdit(i, axis, 'delete', pos)} />}
           </div>
         )
       })}

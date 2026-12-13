@@ -11,6 +11,7 @@ import { bindKeys, importFiles } from './commands.ts'
 import { openBridge } from './bridge.ts'
 import { commitEditor, Editor } from './editor.tsx'
 import { cancelDrag, clearGhost, doubleClick, down, held, hit, move, overlay, up } from './gesture.ts'
+import { erFocus, ErDetails } from './ErView.tsx'
 import { Artwork } from './nodes.tsx'
 import { Feedback, FloatBar, Handles } from './Selection.tsx'
 import { Footer, Header, Minimap, Panels, Presentation, Sidebar, Toolbar, useTimer } from './Chrome.tsx'
@@ -102,9 +103,17 @@ function Stage() {
         : items,
     [items, index, visible],
   )
+  const hovered = index.get(overlay.hover || '')
+  const single = b.selection.length === 1 ? b.current : undefined
+  const target = hovered?.erDomain || hovered?.erRelation ? hovered : single
+  const row = target === hovered ? overlay.erRow : b.cell?.[0]
+  const focus = useMemo(() => erFocus(items, target, row), [items, target, row])
+  const detail = focus?.edges.size === 1 ? [...focus.edges][0] : undefined
+  const hasEntities = useMemo(() => items.some((i) => i.erDomain), [items])
+  const overview = hasEntities && z < 0.65 && b.tool !== 'connector' && !b.edit && !overlay.drag?.target?.erRelation
   const artwork = useMemo(
-    () => <Artwork items={nodes} all={b.items} interactive />,
-    [nodes, b.items, b.selection, b.light, b.edit, b.cell, b.rangeEnd],
+    () => <Artwork items={nodes} all={b.items} interactive focus={focus} overview={overview} />,
+    [nodes, b.items, b.selection, b.light, b.edit, b.cell, b.rangeEnd, focus, overview],
   )
   const cursor =
     overlay.drag?.action === 'pan'
@@ -202,6 +211,7 @@ function Stage() {
           />
         )}
       </div>
+      {detail && !showing && !b.edit && !b.busy && <ErDetails edge={detail} index={index} />}
       <Feedback />
       <Handles visible={visible} />
     </div>

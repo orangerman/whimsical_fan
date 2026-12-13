@@ -1,3 +1,5 @@
+import { Domains, Entity, overviewIndex, type erFocus } from './ErView.tsx'
+import { cardinalityLabel } from './er.ts'
 import { memo, type CSSProperties } from 'react'
 import { board, hasTitle } from './board.ts'
 import { isFrame, isWire } from './catalog.ts'
@@ -329,6 +331,8 @@ export const Node = memo(function Node({
   editing = false,
   cell,
   preview = false,
+  hot,
+  compact = false,
   light = board.light,
 }: {
   item: Item
@@ -336,6 +340,8 @@ export const Node = memo(function Node({
   cell?: [number, number]
   rangeEnd?: [number, number]
   preview?: boolean
+  hot?: Set<number>
+  compact?: boolean
   light?: boolean
 }) {
   const i = appearance(item, light)
@@ -360,6 +366,8 @@ export const Node = memo(function Node({
       </>
     )
   else if (isWire(type)) content = <Wire i={i} editing={editing} />
+  else if (type === 'table' && i.erDomain)
+    content = <Entity i={i} hot={hot} compact={compact} cell={cell} editing={editing} />
   else if (type === 'table') content = <Table i={i} editing={editing} cell={cell} />
   else if (type === 'icon')
     content = (
@@ -494,6 +502,17 @@ export const Node = memo(function Node({
 function marker(tip: Tip, stroke: string, id: string) {
   const fill = tip === 'dot' || tip === 'filledDiamond' || tip === 'triangle' ? stroke : 'var(--canvas)'
   let shape
+  if (cardinalityLabel(tip)) {
+    const many = tip === 'oneOrMany' || tip === 'zeroOrMany'
+    const optional = tip === 'zeroOrMany' || tip === 'zeroOrOne'
+    return (
+      <marker id={id} refX="25" refY="10" markerWidth="26" markerHeight="20"
+        markerUnits="userSpaceOnUse" orient="auto-start-reverse" stroke={stroke} strokeWidth="2" fill="none">
+        <path d={many ? 'M25 2L13 10L25 18' : 'M19 2V18'} />
+        {optional ? <circle cx="7" cy="10" r="5" fill="var(--canvas)" /> : <path d="M8 2V18" />}
+      </marker>
+    )
+  }
   switch (tip) {
     case 'none':
       return null
@@ -549,7 +568,7 @@ export function Edge({
   prior?: Point[][]
 }) {
   i = appearance(i, board.light)
-  const points = route(i, index, 8)
+  const points = route(i, index, i.erRelation ? 2 : 8)
   const d = connectorPath(points, i, prior)
   const labelPath = i.route === 'curve' ? curvePoints(points) : points
   return (
@@ -580,20 +599,25 @@ export function Edge({
       </svg>
       {[{ position: 0.5, text: i.text }, ...(i.labels || [])].map((l, k) => {
         const p = onPath(labelPath, l.position)
-        if (!l.text || editing === k - 1) return null
+        const from = cardinalityLabel(i.start), to = cardinalityLabel(i.end)
+        const ratio = !k && i.erRelation && from && to ? from + ' : ' + to : ''
+        if ((!l.text && !ratio) || editing === k - 1) return null
         return (
           <div
             key={k}
-            className="edge-label"
+            className={ratio ? 'edge-label er-label' : 'edge-label'}
             data-id={i.id}
             data-label={k - 1}
             style={{
               ...font(i),
               left: p.x,
               top: p.y,
+              opacity: i.erRelation ? i.opacity : undefined,
+              borderColor: i.stroke,
               background: i.fill === 'transparent' ? 'var(--canvas)' : i.fill,
             }}
           >
+            {ratio && <strong>{ratio}</strong>}
             {l.text}
           </div>
         )
@@ -621,12 +645,24 @@ export function Artwork({
   items,
   all = items,
   interactive = false,
+  overview = false,
+  focus,
 }: {
   items: Item[]
   all?: Item[]
   interactive?: boolean
+  overview?: boolean
+  focus?: ReturnType<typeof erFocus>
 }) {
-  const index = interactive ? board.index : indexItems(all)
+  const original = interactive ? board.index : indexItems(all)
+  const index = overview ? overviewIndex(original, board.selection.length === 1 ? board.current : undefined) : original
+  if (overview) items = items.map((i) => index.get(i.id)!)
+  function highlight(i: Item) {
+    if (!focus) return i
+    if (focus.edges.has(i)) return { ...i, stroke: board.light ? '#087866' : '#64e6ce', weight: 3 }
+    if (i.erRelation || (i.erDomain && !focus.rows.has(i.id))) return { ...i, opacity: i.opacity * 0.42 }
+    return i
+  }
   const prior: Point[][] = []
   const selected = new Set(interactive ? board.selection : [])
   const hops = items.some((i) => i.hop && i.hop !== 'none')
@@ -636,7 +672,7 @@ export function Artwork({
       const result = (
         <Edge
           key={i.id}
-          i={i}
+          i={highlight(i)}
           index={index}
           prior={hops && i.hop ? prior.slice() : []}
           selected={selected.has(i.id)}
@@ -649,7 +685,9 @@ export function Artwork({
   const render = (i: Item) => (
     <Node
       key={i.id}
-      item={i}
+      item={highlight(i)}
+      compact={i !== original.get(i.id)}
+      hot={focus?.rows.get(i.id)}
       light={board.light}
       editing={interactive && board.edit?.id === i.id}
       cell={interactive && board.selection[0] === i.id ? board.cell : undefined}
@@ -660,6 +698,7 @@ export function Artwork({
   return (
     <>
       {items.filter(background).map(render)}
+      {overview && <Domains items={items} />}
       {items
         .filter((i) => i.type === 'mind' && i.parent && index.has(i.parent))
         .map((i) => (

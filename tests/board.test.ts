@@ -3,11 +3,69 @@ import assert from 'node:assert/strict'
 import { Board } from '../src/board.ts'
 import { execute } from '../src/bridge.ts'
 import { connect, copies, create, dropMind, expand, removeItems, visibleItems } from '../src/model.ts'
-import { anchor, endpoints, indexItems, route } from '../src/geometry.ts'
+import { anchor, attach, endpoints, indexItems, route } from '../src/geometry.ts'
 import { mermaid, toMermaid } from '../src/convert.ts'
+import { convertEntity } from '../src/er.ts'
 import { parseTable, updateTable } from '../src/table.ts'
 
 const at = { x: 10, y: 10 }
+test('ER relations bind after declarations and follow row changes, movement and manual attachment', () => {
+  const items = mermaid(`erDiagram
+    customers ||--o{ orders : places
+    customers["客户"] { bigint id PK }
+    orders {
+      bigint id PK
+      varchar status
+      bigint customer_id FK NOT NULL "owner"
+      bigint shop_id FK
+    }`, at)
+  const [customers, orders, link] = items
+  assert.equal(customers.cells![0][1], '客户')
+  assert.deepEqual(link.a?.cell, [1, 0])
+  assert.deepEqual(link.b?.cell, [3, 0])
+  const before = endpoints(link, indexItems(items))
+  assert.equal(before.b.y, orders.y + 152)
+  assert.equal(before.b.x, orders.x)
+  assert.deepEqual(attach(items, before.b, 8).cell, [3, 0])
+  const moved = updateTable(items, orders, 'row', 'move', 3, 1)
+  assert.deepEqual(moved[2].b?.cell, [1, 0])
+  moved[1].x = customers.x - 600
+  const after = endpoints(moved[2], indexItems(moved))
+  assert.equal(after.b.x, moved[1].x + moved[1].w)
+  assert.equal(after.b.y, orders.y + 72)
+  const exported = toMermaid(items)
+  assert.match(exported, /bigint customer_id FK "NOT NULL owner"/)
+  assert.equal(toMermaid(mermaid(exported, at)), exported)
+})
+
+test('ER preserves cardinality on both ends and avoids guessing between foreign keys', () => {
+  for (const left of ['||', '|o', '}o', '}|']) {
+    for (const right of ['||', 'o|', 'o{', '|{']) {
+      const source = 'erDiagram\n  A\n  B\n  A ' + left + '..' + right + ' B : "links"'
+      assert.equal(toMermaid(mermaid(source, at)), source)
+    }
+  }
+  const items = mermaid(`erDiagram
+    users { int id PK }
+    tasks { int owner FK int reviewer FK }
+    users ||--o{ tasks : owns`, at)
+  assert.deepEqual(items[2].b?.cell, [0, 0])
+  assert.equal(updateTable(items, items[1], 'row', 'delete', 0), items)
+  assert.equal(updateTable(items, items[1], 'col', 'insert', 1), items)
+})
+
+test('Converting legacy tables upgrades their link only once both endpoints are entities', () => {
+  const a = create('table', at, { cells: [['users', ''], ['id PK', 'int']] })
+  const b = create('table', at, { cells: [['orders', ''], ['user_id FK', 'int']] })
+  const edge = connect({ ...at, id: a.id }, { ...at, id: b.id }, { start: 'bar', end: 'many' })
+  const first = convertEntity([a, b, edge], a)
+  assert.equal(first[2], edge)
+  const converted = convertEntity(first, b)
+  assert.deepEqual(converted[2].b?.cell, [1, 0])
+  assert.equal(converted[2].end, 'zeroOrMany')
+  assert.equal(edge.end, 'many')
+})
+
 test('Local edits and MCP transactions share history and reject partial changes', () => {
   const b = new Board()
   b.add(create('note', at, { id: 'note' }), false)

@@ -8,6 +8,10 @@ export function updateTable(items: Item[], item: Item, axis: Axis, action: Table
     key = col ? 'colSizes' : 'rowSizes'
   const cells = item.cells!,
     length = col ? cells[0].length : cells.length
+  if (item.erDomain && action !== 'resize') {
+    const sorting = action === 'asc' || action === 'desc'
+    if (col || (!sorting && k === 0) || (action === 'move' && value === 0)) return items
+  }
   const order = Array.from({ length }, (_, i) => i)
   const widths = sizes(item, axis)
   if (action === 'delete' && length === 1) return items
@@ -17,9 +21,11 @@ export function updateTable(items: Item[], item: Item, axis: Axis, action: Table
   if (action === 'resize') widths[k] = Math.max(24, value)
   if (action === 'asc' || action === 'desc') {
     const read = (n: number) => (col ? cells[value][n] : cells[n][value])
+    if (item.erDomain) order.shift()
     order.sort(
       (a, b) => read(a).localeCompare(read(b), undefined, { numeric: true }) * (action === 'asc' ? 1 : -1),
     )
+    if (item.erDomain) order.unshift(0)
   }
   const newSizes = order.map((n) => (n < 0 ? (col ? 144 : 48) : widths[n]))
   const next = col

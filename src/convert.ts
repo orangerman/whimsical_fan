@@ -1,3 +1,4 @@
+import { parseEr, exportEr } from './er.ts'
 import { autoLayout, connect, create, layoutMind, stackCards } from './model.ts'
 import { sceneBox } from './geometry.ts'
 import { uid, type Item, type Point, type Tip } from './types.ts'
@@ -217,7 +218,7 @@ function diagram(lines: string[], p: Point, direction: string, kind: string) {
   const classes = new Map<string, Partial<Item>>(),
     styled = new Map<string, string>()
   let table: Item | undefined
-  const entity = /erdiagram|classdiagram|requirementdiagram/.test(kind)
+  const entity = /classdiagram|requirementdiagram/.test(kind)
   function node(raw: string, patch?: Partial<Item>) {
     const info = shape(raw),
       key = info.id
@@ -408,6 +409,7 @@ export function mermaid(source: string, at: Point) {
   const kind = header[1].toLowerCase()
   const raw = statements(text.slice(header[0].length)).filter((l) => l.trim() && !l.trim().startsWith('%%'))
   if (!raw.length || raw.length > 1400) return []
+  if (kind === 'erdiagram') return parseEr(raw, at, header[2]?.toUpperCase())
   if (kind === 'mindmap') return asMind(raw.join('\n'), at, undefined, true)
   if (kind === 'kanban') return kanban(raw, at)
   if (kind === 'sequencediagram')
@@ -425,6 +427,8 @@ export function mermaid(source: string, at: Point) {
   )
 }
 export function toMermaid(items: Item[]) {
+  if (items.some((i) => i.erDomain) && items.every((i) => i.erDomain || i.type === 'connector'))
+    return exportEr(items)
   const ids = new Map(items.filter((i) => i.type !== 'connector').map((i, k) => [i.id, 'n' + k]))
   const actor = items.some((i) => i.type === 'sequence')
   const lines = [actor ? 'sequenceDiagram' : 'flowchart LR']

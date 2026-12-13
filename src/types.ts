@@ -4,7 +4,8 @@ export type Point = { x: number; y: number }
 export type Box = Point & { w: number; h: number }
 export type Side = 'left' | 'top' | 'right' | 'bottom'
 export type End = Point & { id?: string; offset?: number; side?: Side; cell?: [number, number] }
-export type Tip = 'none' | 'arrow' | 'triangle' | 'circle' | 'dot' | 'diamond' | 'filledDiamond' | 'bar' | 'many'
+export type Cardinality = 'one' | 'zeroOrOne' | 'oneOrMany' | 'zeroOrMany'
+export type Tip = Cardinality | 'none' | 'arrow' | 'triangle' | 'circle' | 'dot' | 'diamond' | 'filledDiamond' | 'bar' | 'many'
 export type Label = { text: string; position: number }
 export type Style = {
   fill: string
@@ -48,6 +49,8 @@ export type Item = Box &
     hop?: 'arc' | 'gap' | 'none'
     labels?: Label[]
     points?: Point[]
+    erDomain?: string
+    erRelation?: boolean
     tableStyle?: 'header' | 'column' | 'stripes' | 'plain' | 'solid'
     cells?: string[][]
     formats?: Record<string, Partial<Style>>

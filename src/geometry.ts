@@ -37,13 +37,24 @@ export function cellBox(item: Item, [r, c]: [number, number]): Box {
 }
 function target(e: End, index: Index): Box | undefined {
   const node = e.id ? index.get(e.id) : undefined
-  return node?.cells && e.cell ? cellBox(node, e.cell) : node
+  if (!node?.cells || !e.cell) return node
+  if (!node.erDomain) return cellBox(node, e.cell)
+  const row = cellBox(node, [e.cell[0], 0])
+  return { ...row, x: node.x, w: node.w }
 }
 export function attach(items: Item[], p: Point, margin: number, skip?: string): End {
   const item = items.findLast(
     (i) => i.id !== skip && i.type !== 'connector' && i.type !== 'section' && contains(i, p, margin),
   )
   if (!item) return p
+  if (item.erDomain) {
+    const rows = sizes(item, 'row')
+    let bottom = item.y
+    const row = rows.findIndex((height) => (bottom += height) >= p.y)
+    const cell: [number, number] = [row < 0 ? rows.length - 1 : row, 0]
+    const side = p.x < center(item).x ? 'left' : 'right'
+    return { ...anchor({ ...cellBox(item, cell), w: item.w }, side), id: item.id, cell, side }
+  }
   const cell =
     item.cells && contains(item, p, -margin)
       ? ([
@@ -62,6 +73,11 @@ export function endpoints(item: Item, index: Index, offset = 0) {
     b = item.b!
   const s = target(a, index),
     t = target(b, index)
+  if (s && t && index.get(a.id!)?.erDomain && index.get(b.id!)?.erDomain) {
+    const start = t.x + t.w + 48 <= s.x ? 'left' : 'right'
+    const end = s.x + s.w + 48 <= t.x ? 'left' : 'right'
+    return { a: anchor(s, start, offset), b: anchor(t, end, offset), start, end } as const
+  }
   const loop = !!a.id && a.id === b.id && !a.cell && !b.cell
   const start = a.side ?? (loop ? 'right' : s ? direction(s, t ? center(t) : b) : undefined)
   const end = b.side ?? (loop ? 'top' : t ? direction(t, s ? center(s) : a) : undefined)
@@ -74,7 +90,17 @@ export function endpoints(item: Item, index: Index, offset = 0) {
 }
 export function route(item: Item, index: Index, offset = 0) {
   const { a, b, start, end } = endpoints(item, index, offset)
+  if (start === 'right' && end === 'right' && item.route === 'elbow' && !item.bend &&
+      index.get(item.a!.id!)?.erDomain && index.get(item.b!.id!)?.erDomain) {
+    const x = Math.max(a.x, b.x) + 72
+    if (a.y === b.y) return [a, { x, y: a.y }, { x, y: a.y - 36 }, { x: x - 36, y: a.y - 36 }, { x: x - 36, y: b.y }, b]
+    return [a, { x, y: a.y }, { x, y: b.y }, b]
+  }
   const mid = item.bend || center(fromPoints(a, b))
+  if (item.erRelation && !item.bend && item.route === 'elbow' && Math.abs(a.x - b.x) > 168) {
+    // Leave room for vertical links inside the source domain.
+    mid.x = Math.max(a.x, b.x) - 66
+  }
   const horizontal = (s: Side) => s === 'right' || s === 'left'
   const h = start ? horizontal(start) : end ? horizontal(end) : Math.abs(a.x - b.x) >= Math.abs(a.y - b.y)
   const v = end ? horizontal(end) : h
