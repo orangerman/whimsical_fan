@@ -32,7 +32,7 @@ export function asMind(text: string, p: Point, parent?: Item, mermaid = false) {
   if (!rows.length) return []
   const name = (s: string) => (mermaid ? s.replace(/^[\w-]*(?:\(+|\[+|\{+)(.*?)[\])}]+$/, '$1') : s)
   const single = rows.slice(1).every((r) => r.indent > rows[0].indent)
-  const root = parent || create('mind', p, { text: single ? name(rows.shift()!.text) : 'Mind map' })
+  const root = parent || create('mind', p, { text: single ? name(rows.shift()!.text) : '思维导图' })
   const result: Item[] = parent ? [] : [root]
   const stack = [{ node: root, indent: -1 }]
   for (const { text, indent } of rows) {

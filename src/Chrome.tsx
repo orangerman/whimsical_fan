@@ -9,11 +9,12 @@ import {
   modes,
   notes,
   shapes,
+  searchAliases,
   title,
   tools,
   type Kind,
 } from './catalog.ts'
-import { commands, copyText, labelFor, pasteText, pick, run, shortcut } from './commands.ts'
+import { commands, copyText, pasteText, pick, run, shortcut } from './commands.ts'
 import { itemBox, sceneBox } from './geometry.ts'
 import { clearGhost, follow, setLink } from './gesture.ts'
 import { Btn, Glyph, IconList } from './icons.tsx'
@@ -23,9 +24,12 @@ import { clamp, type Item } from './types.ts'
 function PanelHead({ close }: { close: () => void }) {
   return (
     <div className="panel-heading">
-      <Btn label="Close" icon="close" size={16} onClick={close} />
+      <Btn label="关闭" icon="close" size={16} onClick={close} />
     </div>
   )
+}
+function matchesTool(name: string, query: string) {
+  return [title(name), name, searchAliases[name]].join(' ').toLowerCase().includes(query.toLowerCase())
 }
 function Library({ name }: { name: string }) {
   const [query, set] = useState('')
@@ -35,7 +39,7 @@ function Library({ name }: { name: string }) {
       : name === 'components'
         ? components
         : [...tools.slice(0, 4), 'Paste as', ...tools.slice(4)]
-  const filtered = catalog.filter((n) => title(n).toLowerCase().includes(query.toLowerCase()))
+  const filtered = catalog.filter((n) => matchesTool(n, query))
   function choose(n: string) {
     if (n === 'Paste as') run(n)
     else if (name !== 'more') b.choose(n as Kind)
@@ -48,9 +52,10 @@ function Library({ name }: { name: string }) {
           <input
             autoFocus
             value={query}
-            placeholder={name === 'more' ? 'Search tools' : 'Search components'}
+            placeholder={name === 'more' ? '搜索工具' : '搜索组件'}
             onChange={(e) => set(e.target.value)}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || e.keyCode === 229) return
               if (e.key === 'Enter' && filtered.length) choose(filtered[0])
             }}
           />
@@ -62,7 +67,7 @@ function Library({ name }: { name: string }) {
             {['shapes', 'components', 'frames'].includes(n) && <Glyph name="right" size={14} />}
           </Row>
         ))}
-        {!filtered.length && <p>No matches</p>}
+        {!filtered.length && <p>没有匹配结果</p>}
       </div>
     </>
   )
@@ -74,7 +79,7 @@ function Pens() {
       {(['stroke', 'highlighter', 'eraser', 'select'] as const).map((k) => (
         <Btn
           key={k}
-          label={k === 'select' ? 'Lasso' : title(k)}
+          label={k === 'select' ? '套索选择' : title(k)}
           active={b.tool === k}
           className="pen"
           onClick={() => b.choose(k, 'draw')}
@@ -88,7 +93,7 @@ function Pens() {
       ))}
       <hr />
       <Btn
-        label="Detect shapes"
+        label="识别图形"
         icon="shapes"
         active={b.detect}
         onClick={() => {
@@ -100,7 +105,7 @@ function Pens() {
       {[false, true].map((t) => (
         <Btn
           key={String(t)}
-          label={t ? 'Thick' : 'Thin'}
+          label={t ? '粗笔' : '细笔'}
           active={b.thick === t}
           onClick={() => {
             b.thick = t
@@ -111,7 +116,7 @@ function Pens() {
         </Btn>
       ))}
       <hr />
-      <Btn label="Marker colors" className="marker-grid" onClick={() => set(!color)}>
+      <Btn label="马克笔配色" className="marker-grid" onClick={() => set(!color)}>
         {[
           '#ffffff',
           '#70aeff',
@@ -129,7 +134,7 @@ function Pens() {
           <i key={color} style={{ background: color }} />
         ))}
       </Btn>
-      <Btn label="Pen color" onClick={() => set(!color)}>
+      <Btn label="画笔颜色" onClick={() => set(!color)}>
         <i className="swatch" style={{ background: b.penColor }} />
       </Btn>
       {color && (
@@ -187,7 +192,7 @@ export function Toolbar() {
               notes.map((c) => (
                 <Btn
                   key={c}
-                  label={'Sticky note ' + c}
+                  label={'便签 ' + c}
                   active={b.noteColor === c}
                   onClick={() => {
                     b.noteColor = c
@@ -201,7 +206,7 @@ export function Toolbar() {
               cardColors.map((c) => (
                 <Btn
                   key={c}
-                  label={'Card ' + c}
+                  label={'卡片 ' + c}
                   active={b.cardColor === c}
                   onClick={() => {
                     b.cardColor = c
@@ -237,7 +242,7 @@ export function Toolbar() {
     card: ['card', 'stack'],
   }
   return (
-    <div className="toolbar surface" aria-label="Board tools">
+    <div className="toolbar surface" aria-label="画板工具">
       <div className="modes">
         {modes.map((m) => {
           const k = m === 'card' ? 'cardMode' : m
@@ -275,22 +280,22 @@ export function Header() {
   }
   function renameBoard(name: string) {
     set(false)
-    if (name.trim()) b.commit(b.items, 'Rename board', b.selection, name.trim())
+    if (name.trim()) b.commit(b.items, '重命名画板', b.selection, name.trim())
   }
   return (
     <header>
-      <Btn label="Toggle sidebar" icon="sidebar" size={16} onClick={() => run('Toggle sidebar')} />
+      <Btn label="切换侧边栏" icon="sidebar" size={16} onClick={() => run('Toggle sidebar')} />
       <em />
       <button
         className="location"
         onClick={() => workspace.folder ? run('Toggle sidebar') : workspace.openFolder()}
-        title={workspace.folder?.name || 'Open folder'}
+        title={workspace.folder?.name || '打开文件夹'}
       >
         <Glyph name="folder" size={16} />
-        <span>{workspace.folder?.name || 'Open folder'}</span>
+        <span>{workspace.folder?.name || '打开文件夹'}</span>
       </button>
       <span className="slash">/</span>
-      <button className="board-icon" aria-label="Board settings" onClick={() => b.toggle('settings')}>
+      <button className="board-icon" aria-label="画板设置" onClick={() => b.toggle('settings')}>
         <Glyph name="board" size={18} />
       </button>
       {rename ? (
@@ -301,6 +306,7 @@ export function Header() {
           onFocus={(e) => e.target.select()}
           onBlur={(e) => renameBoard(e.target.value)}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
             if (e.key === 'Enter') e.currentTarget.blur()
             if (e.key === 'Escape') {
               e.currentTarget.value = b.scene.name
@@ -320,11 +326,11 @@ export function Header() {
           {b.scene.name}
         </button>
       )}
-      <Btn label="Board menu" icon="down" size={14} onClick={() => b.toggle('settings')} />
+      <Btn label="画板菜单" icon="down" size={14} onClick={() => b.toggle('settings')} />
       {workspace.folder && (
         <button
           className={'save-state' + (workspace.error ? ' failed' : '')}
-          title={workspace.error || workspace.active?.handle.name || 'Save draft to folder'}
+          title={workspace.error || workspace.active?.handle.name || '将草稿保存到文件夹'}
           onClick={() => {
             if (workspace.error) {
               b.side = true
@@ -333,7 +339,7 @@ export function Header() {
             else void workspace.create(true)
           }}
         >
-          {workspace.error ? 'Save failed' : !workspace.active ? 'Save draft' : workspace.dirty ? 'Saving…' : 'Saved'}
+          {workspace.error ? '保存失败' : !workspace.active ? '保存草稿' : workspace.dirty ? '正在保存…' : '已保存'}
         </button>
       )}
       <div className="spacer" />
@@ -341,22 +347,22 @@ export function Header() {
         {b.timerEnd > 0 && <button onClick={() => b.toggle('timer')}>{formatTimer(b.remaining)}</button>}
         <em />
         <Btn
-          label="Present"
+          label="演示"
           icon="present"
           size={16}
           active={b.panel === 'slides'}
           onClick={() => b.toggle('slides')}
         />
-        <Btn label="Timer" icon="timer" size={16} active={b.panel === 'timer'} onClick={() => b.toggle('timer')} />
+        <Btn label="计时器" icon="timer" size={16} active={b.panel === 'timer'} onClick={() => b.toggle('timer')} />
         <Btn
-          label="Search"
+          label="搜索"
           icon="search"
           size={16}
           active={b.panel === 'search'}
           onClick={() => b.toggle('search')}
         />
         <Btn
-          label="Connect an agent"
+          label="连接智能体"
           icon="agent"
           size={18}
           active={b.panel === 'agent'}
@@ -370,22 +376,22 @@ export function Sidebar() {
   return (
     <aside>
       <fieldset className="workspace" disabled={workspace.pending}>
-        <Row name={workspace.folder ? 'Switch folder' : 'Open folder'} icon="folder" onClick={() => workspace.openFolder()} />
+        <Row name={workspace.folder ? '切换文件夹' : '打开文件夹'} icon="folder" onClick={() => workspace.openFolder()} />
         {workspace.folder && (
           <>
             <strong>
-              Boards
-              <Btn label="Refresh files" icon="rotate" size={15} onClick={() => workspace.refresh()} />
+              画板
+              <Btn label="刷新文件列表" icon="rotate" size={15} onClick={() => workspace.refresh()} />
             </strong>
-            <Row name="New board" icon="plus" onClick={() => workspace.create(false)} />
-            <Row name={workspace.active ? 'Save a copy' : 'Save draft to folder'} icon="copy" onClick={() => workspace.create(true)} />
+            <Row name="新建画板" icon="plus" onClick={() => workspace.create(false)} />
+            <Row name={workspace.active ? '保存副本' : '将草稿保存到文件夹'} icon="copy" onClick={() => workspace.create(true)} />
             {workspace.error && (
               <div role="alert" className="failed">
                 {workspace.error}
-                <button onClick={() => workspace.save()}>Retry</button>
+                <button onClick={() => workspace.save()}>重试</button>
               </div>
             )}
-            <Row name="Local draft" icon="document" active={!workspace.active} onClick={() => {
+            <Row name="本地草稿" icon="document" active={!workspace.active} onClick={() => {
               if (workspace.active) void workspace.open()
             }} />
             <div className="board-files">
@@ -402,12 +408,12 @@ export function Sidebar() {
                   <span>{name.slice(0, -extension.length)}</span>
                 </button>
               ))}
-              {!workspace.names.length && <p>No .board.json files in this folder.</p>}
+              {!workspace.names.length && <p>此文件夹中没有 .board.json 文件。</p>}
             </div>
           </>
         )}
       </fieldset>
-      <strong>Board outline</strong>
+      <strong>画板大纲</strong>
       {b.shown
         .slice()
         .reverse()
@@ -415,6 +421,7 @@ export function Sidebar() {
           <Row
             key={i.id}
             name={i.text || title(i.type)}
+            raw
             icon={i.type}
             hint=""
             active={b.selection.includes(i.id)}
@@ -426,7 +433,7 @@ export function Sidebar() {
             {i.locked && <Glyph name="lock" size={14} />}
           </Row>
         ))}
-      {!b.items.length && <p>Sections and objects appear here as you draw.</p>}
+      {!b.items.length && <p>绘制后，分区和对象会显示在这里。</p>}
     </aside>
   )
 }
@@ -435,7 +442,7 @@ export function Footer() {
     <div className="footer">
       <div className="strip">
         <Btn
-          label="Undo"
+          label="撤销"
           icon="undo"
           size={15}
           shortcut="⌘ Z"
@@ -443,7 +450,7 @@ export function Footer() {
           onClick={() => b.travel()}
         />
         <Btn
-          label="Redo"
+          label="重做"
           icon="redo"
           size={15}
           shortcut="⌘ ⇧ Z"
@@ -452,16 +459,16 @@ export function Footer() {
         />
       </div>
       <div className="strip">
-        <Btn label="Time machine" icon="history" size={15} onClick={() => b.toggle('history')} />
+        <Btn label="历史记录" icon="history" size={15} onClick={() => b.toggle('history')} />
       </div>
       <div className="strip">
-        <Btn label="Zoom out" icon="minus" size={14} onClick={() => b.zoom(b.view.z / 1.25)} />
-        <Btn label="Zoom in" icon="plus" size={14} onClick={() => b.zoom(b.view.z * 1.25)} />
-        <Btn label="Zoom" className="percentage" active={b.panel === 'zoom'} onClick={() => b.toggle('zoom')}>
+        <Btn label="缩小" icon="minus" size={14} onClick={() => b.zoom(b.view.z / 1.25)} />
+        <Btn label="放大" icon="plus" size={14} onClick={() => b.zoom(b.view.z * 1.25)} />
+        <Btn label="缩放" className="percentage" active={b.panel === 'zoom'} onClick={() => b.toggle('zoom')}>
           {Math.round(b.view.z * 100)}%
         </Btn>
         <Btn
-          label={b.map ? 'Hide minimap' : 'Show minimap'}
+          label={b.map ? '隐藏小地图' : '显示小地图'}
           icon="minimap"
           size={16}
           active={b.map}
@@ -472,8 +479,8 @@ export function Footer() {
         />
       </div>
       <div className="strip">
-        <Btn label="Commands" icon="commands" size={14} onClick={() => b.toggle('commands')} />
-        <Btn label="Help" icon="help" onClick={() => b.toggle('help')} />
+        <Btn label="命令面板" icon="commands" size={14} onClick={() => b.toggle('commands')} />
+        <Btn label="帮助" icon="help" onClick={() => b.toggle('help')} />
       </div>
     </div>
   )
@@ -549,10 +556,10 @@ function Switch({
 function Zoom() {
   return (
     <>
-      <Switch label="Show grid" icon="grid" name="showGrid" />
+      <Switch label="显示网格" icon="grid" name="showGrid" />
       <hr />
-      <Switch label="Snap to grid" icon="grid" name="snapGrid" />
-      <Switch label="Snap to objects" icon="magnet" name="snapObjects" />
+      <Switch label="吸附到网格" icon="grid" name="snapGrid" />
+      <Switch label="吸附到对象" icon="magnet" name="snapObjects" />
       <hr />
       <Row name="Zoom to content" icon="fit" />
       <Row name="Zoom to selection" icon="focus" />
@@ -580,9 +587,9 @@ function Finder({ search }: { search: boolean }) {
   const q = query.toLowerCase()
   const results = search
     ? b.shown
-        .filter((n) => [n.text, n.type, n.details, n.cells?.flat().join(' ')].join(' ').toLowerCase().includes(q))
+        .filter((n) => [n.text, n.type, title(n.type), n.details, n.cells?.flat().join(' ')].join(' ').toLowerCase().includes(q))
         .map((n) => n.id)
-    : commands.filter((k) => labelFor(k).toLowerCase().includes(q))
+    : commands.filter((k) => matchesTool(k, q))
   function choose(k: string) {
     if (search) {
       const i = b.index.get(k)!
@@ -597,12 +604,13 @@ function Finder({ search }: { search: boolean }) {
         <input
           autoFocus
           value={query}
-          placeholder={search ? 'Search this board…' : 'Search commands…'}
+          placeholder={search ? '搜索当前画板…' : '搜索命令…'}
           onChange={(e) => {
             set(e.target.value)
             focus(0)
           }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing || e.keyCode === 229) return
             if (e.key === 'Escape') {
               b.close()
               return
@@ -621,7 +629,7 @@ function Finder({ search }: { search: boolean }) {
         />
         {!query && !all && (
           <button onClick={() => show(true)}>
-            Browse all <kbd>↵</kbd>
+            浏览全部 <kbd>↵</kbd>
           </button>
         )}
       </div>
@@ -633,13 +641,14 @@ function Finder({ search }: { search: boolean }) {
               <Row
                 key={k}
                 name={node?.text || node?.type || k}
+                raw={!!node?.text}
                 active={i === pos}
                 icon={node?.type || k}
                 onClick={() => choose(k)}
               />
             )
           })}
-          {!results.length && <p>No matches</p>}
+          {!results.length && <p>没有匹配结果</p>}
         </div>
       )}
     </div>
@@ -654,7 +663,7 @@ export function useTimer() {
       b.remaining = Math.max(0, Math.ceil((end - Date.now()) / 1000))
       if (!b.remaining) {
         b.timerEnd = 0
-        b.toast('Time’s up')
+        b.toast('时间到')
       }
       b.render()
     }, 500)
@@ -666,7 +675,7 @@ function Timer() {
     <div className="timer">
       <strong>{formatTimer(b.remaining)}</strong>
       <Btn
-        label="Subtract one minute"
+        label="减少一分钟"
         icon="minus"
         onClick={() => {
           b.remaining = Math.max(0, b.remaining - 60)
@@ -675,7 +684,7 @@ function Timer() {
         }}
       />
       <Btn
-        label={b.timerEnd ? 'Pause' : 'Start'}
+        label={b.timerEnd ? '暂停' : '开始'}
         icon={b.timerEnd ? 'pause' : 'present'}
         onClick={() => {
           b.timerEnd = b.timerEnd ? 0 : Date.now() + b.remaining * 1000
@@ -683,7 +692,7 @@ function Timer() {
         }}
       />
       <Btn
-        label="Add one minute"
+        label="增加一分钟"
         icon="plus"
         onClick={() => {
           b.remaining += 60
@@ -692,7 +701,7 @@ function Timer() {
         }}
       />
       <Btn
-        label="Reset"
+        label="重置"
         icon="rotate"
         onClick={() => {
           b.timerEnd = 0
@@ -713,21 +722,21 @@ function PasteAs() {
         if (value.trim()) pasteText(value, format)
       }}
     >
-      <select aria-label="Format" value={format} onChange={(e) => change(e.target.value)}>
+      <select aria-label="格式" value={format} onChange={(e) => change(e.target.value)}>
         {['Sticky notes', 'Mind map', 'Bulleted list', 'Table', 'Cards', 'Mermaid', 'Plain text', 'Auto'].map(
           (name) => (
-            <option key={name}>{name}</option>
+            <option key={name} value={name}>{title(name)}</option>
           ),
         )}
       </select>
       <textarea
         autoFocus
         value={value}
-        placeholder="Paste your content here"
+        placeholder="在此粘贴内容"
         onChange={(e) => set(e.target.value)}
       />
       <button className="primary" disabled={!value.trim()}>
-        Paste as {format.toLowerCase()}
+        粘贴为{title(format)}
       </button>
     </form>
   )
@@ -745,7 +754,7 @@ function CardDetail({ i }: { i: Item }) {
           text: name,
           details: info,
           tags: tags
-            .split(',')
+            .split(/[,，]/)
             .map((t) => t.trim())
             .filter(Boolean),
           h: Math.max(84, 64 + (info ? 24 : 0) + (tags ? 24 : 0)),
@@ -753,10 +762,10 @@ function CardDetail({ i }: { i: Item }) {
         b.close()
       }}
     >
-      <input autoFocus value={name} onChange={(e) => rename(e.target.value)} placeholder="Card title" />
-      <textarea placeholder="Description" value={info} onChange={(e) => change(e.target.value)} />
-      <input placeholder="Tags, separated by commas" value={tags} onChange={(e) => set(e.target.value)} />
-      <button className="primary">Done</button>
+      <input autoFocus value={name} onChange={(e) => rename(e.target.value)} placeholder="卡片标题" />
+      <textarea placeholder="描述" value={info} onChange={(e) => change(e.target.value)} />
+      <input placeholder="标签，用逗号分隔" value={tags} onChange={(e) => set(e.target.value)} />
+      <button className="primary">完成</button>
     </form>
   )
 }
@@ -780,21 +789,21 @@ function LinkDialog({ attach }: { attach: boolean }) {
     >
       <input
         autoFocus
-        placeholder="Paste URL or choose an object"
+        placeholder="粘贴网址或选择对象"
         value={url}
         onChange={(e) => change(e.target.value)}
       />
       {b.shown
         .filter((i) => i.text && i.text.toLowerCase().includes(url.toLowerCase()))
         .map((i) => (
-          <Row key={i.id} name={i.text} icon={i.type} onClick={() => done('#' + i.id)} />
+          <Row key={i.id} name={i.text} raw icon={i.type} onClick={() => done('#' + i.id)} />
         ))}
       <button className="primary" disabled={!url && !attach}>
-        {attach ? 'Apply' : 'Place link'}
+        {attach ? '应用' : '放置链接'}
       </button>
       {attach && b.current?.url && (
         <button type="button" onClick={() => follow(b.current!.url!)}>
-          Open link
+          打开链接
         </button>
       )}
     </form>
@@ -833,10 +842,10 @@ function Slides() {
             }}
           >
             <Glyph name="section" size={16} />
-            {i.text || 'Section'}
+            {i.text || '分区'}
           </button>
           <Btn
-            label="Rename slide"
+            label="重命名幻灯片"
             icon="text"
             size={14}
             onClick={() => {
@@ -846,18 +855,18 @@ function Slides() {
             }}
           />
           <Btn
-            label={i.skipSlide ? 'Include slide' : 'Skip slide'}
+            label={i.skipSlide ? '加入演示' : '跳过此页'}
             icon={i.skipSlide ? 'hide' : 'show'}
             size={14}
             onClick={() => b.patch({ skipSlide: !i.skipSlide }, [i.id])}
           />
-          <Btn label="Move up" icon="up" size={14} disabled={!k} onClick={() => reorder(i.id, k - 1)} />
+          <Btn label="上移" icon="up" size={14} disabled={!k} onClick={() => reorder(i.id, k - 1)} />
         </div>
       ))}
       {b.selection.length > 0 && <Row name="Wrap in section" icon="section" />}
-      <Row name="Add section" icon="plus" onClick={() => pick('section')} />
+      <Row name="添加分区" icon="plus" onClick={() => pick('section')} />
       <button className="primary" disabled={slides.length > 0 && !included.length} onClick={() => b.present()}>
-        Present {slides.length ? 'slides' : 'board'}
+        {slides.length ? '演示幻灯片' : '演示画板'}
       </button>
     </>
   )
@@ -870,23 +879,23 @@ export function Presentation() {
   }
   return (
     <div className="present-controls surface">
-      <Btn label="Previous" icon="left" disabled={!b.presentation} onClick={() => b.present(b.presentation - 1)} />
+      <Btn label="上一页" icon="left" disabled={!b.presentation} onClick={() => b.present(b.presentation - 1)} />
       {b.presentation + 1} / {Math.max(1, total)}
       <Btn
-        label="Next"
+        label="下一页"
         icon="right"
         disabled={b.presentation + 1 >= total}
         onClick={() => b.present(b.presentation + 1)}
       />
       {document.fullscreenEnabled && (
         <Btn
-          label="Toggle fullscreen"
+          label="切换全屏"
           icon="expand"
-          onClick={() => void full().catch(() => b.toast('Fullscreen unavailable'))}
+          onClick={() => void full().catch(() => b.toast('无法进入全屏'))}
         />
       )}
       <Btn
-        label="Exit presentation"
+        label="退出演示"
         icon="close"
         onClick={() => {
           if (document.fullscreenElement) void document.exitFullscreen()
@@ -900,15 +909,15 @@ function Agent() {
   const address = 'http://127.0.0.1:' + location.port + '/mcp'
   return (
     <div className="agent">
-      <strong>{b.connected ? 'MCP connected' : 'Connecting to local MCP…'}</strong>
+      <strong>{b.connected ? 'MCP 已连接' : '正在连接本地 MCP…'}</strong>
       <code>{address}</code>
       <button
         className="primary"
-        onClick={() => void copyText(address, 'MCP address copied')}
+        onClick={() => void copyText(address, '已复制 MCP 地址')}
       >
-        Copy endpoint
+        复制连接地址
       </button>
-      <p>Session</p>
+      <p>会话</p>
       <code>{b.session}</code>
     </div>
   )
@@ -917,14 +926,14 @@ function History() {
   return (
     <>
       {b.future.map((h, k) => (
-        <Row key={k} name={'Redo · ' + h.label} onClick={() => b.travel(false, b.future.length - k)} />
+        <Row key={k} name={'重做 · ' + title(h.label)} onClick={() => b.travel(false, b.future.length - k)} />
       ))}
-      <strong>Current board</strong>
+      <strong>当前画板</strong>
       {b.history
         .slice()
         .reverse()
         .map((h, k) => (
-          <Row key={k} name={'Undo · ' + h.label} onClick={() => b.travel(true, k + 1)} />
+          <Row key={k} name={'撤销 · ' + title(h.label)} onClick={() => b.travel(true, k + 1)} />
         ))}
     </>
   )
@@ -936,27 +945,27 @@ function ComponentName() {
       onSubmit={(e) => {
         e.preventDefault()
         const ids = b.items.filter((i) => i.symbol === b.current?.symbol && !i.instance).map((i) => i.id)
-        if (name.trim()) b.patch({ componentName: name.trim() }, ids, 'Rename component')
+        if (name.trim()) b.patch({ componentName: name.trim() }, ids, '重命名组件')
         b.close()
       }}
     >
-      <input autoFocus aria-label="Component name" value={name} onChange={(e) => rename(e.target.value)} />
-      <button className="primary">Rename</button>
+      <input autoFocus aria-label="组件名称" value={name} onChange={(e) => rename(e.target.value)} />
+      <button className="primary">重命名</button>
     </form>
   )
 }
 const panelTitles: Record<string, string> = {
-  component: 'Rename component',
-  lang: 'Code language',
-  'mind-icon': 'Choose icon',
+  component: '重命名组件',
+  lang: '编程语言',
+  'mind-icon': '选择图标',
   paste: 'Paste as',
   help: 'Keyboard shortcuts',
-  slides: 'Presentation',
-  history: 'Time machine',
-  settings: 'Board settings',
-  card: 'Card details',
+  slides: '幻灯片演示',
+  history: '历史记录',
+  settings: '画板设置',
+  card: '卡片详情',
   link: 'Add link',
-  url: 'Link to object',
+  url: '链接到对象',
   table: 'Table',
 }
 export function Panels() {
@@ -981,8 +990,8 @@ export function Panels() {
     <div className={'popup surface panel panel-' + panel} key={panel}>
       {panelTitles[panel] && (
         <div className="panel-title">
-          {panelTitles[panel]}
-          <Btn label="Close" icon="close" onClick={() => b.close()} />
+          {title(panelTitles[panel])}
+          <Btn label="关闭" icon="close" onClick={() => b.close()} />
         </div>
       )}
       {panel === 'help' && (
@@ -993,16 +1002,16 @@ export function Panels() {
               <Row key={k} name={k} />
             ))}
           <p>
-            Pan · Space + drag
+            平移画布 · 按住空格键拖动
             <br />
-            Quick add · ⌥ + arrow
+            快速添加 · ⌥ + 方向键
             <br />
-            Mind map · Tab / Enter
+            思维导图 · Tab 添加子节点，Enter 添加同级节点
             <br />
-            Duplicate · ⌥ + drag
+            创建副本 · 按住 ⌥ 拖动
             <br />
-            Ignore grid · hold `<br />
-            Select in group · ⌘ + click
+            忽略网格 · 按住 `<br />
+            选择组内对象 · ⌘ + 单击
           </p>
         </>
       )}
@@ -1039,18 +1048,18 @@ export function Panels() {
       {panel === 'settings' && (
         <>
           <Row
-            name="Rename…"
+            name="重命名…"
             icon="text"
             onClick={() => {
               b.renaming = true
               b.close()
             }}
           />
-          <Switch label="Spellcheck" name="spellcheck" icon="check" />
-          <Switch label="Light theme" name="light" icon="sun" />
-          <Switch label="Show grid" name="showGrid" icon="grid" />
-          <Switch label="Quick add" name="showQuick" icon="plus" />
-          <Switch label="Keep tool active" name="toolLock" icon="pin" />
+          <Switch label="拼写检查" name="spellcheck" icon="check" />
+          <Switch label="浅色主题" name="light" icon="sun" />
+          <Switch label="显示网格" name="showGrid" icon="grid" />
+          <Switch label="快速添加" name="showQuick" icon="plus" />
+          <Switch label="连续使用当前工具" name="toolLock" icon="pin" />
           <hr />
           <Row name="Toggle sidebar" icon="sidebar" />
           <Row name="Show history" icon="history" />

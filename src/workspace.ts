@@ -18,7 +18,7 @@ function decode(contents: string): BoardDocument {
     version !== 1 || typeof scene?.name !== 'string' || !Array.isArray(scene.items) ||
     !modes.includes(mode) || !Array.isArray(slides) || !slides.every((id: unknown) => typeof id === 'string')
   )
-    throw Error('Unsupported board format')
+    throw Error('不支持此画板格式')
   validate(scene.items)
   for (const item of scene.items) {
     if (
@@ -29,7 +29,7 @@ function decode(contents: string): BoardDocument {
         key => item[key] != null && !Array.isArray(item[key])
       )
     )
-      throw Error('Invalid board item')
+      throw Error('画板中有无效对象')
   }
   return { scene, mode, slides }
 }
@@ -42,7 +42,7 @@ async function write(file: BoardFile, doc: BoardDocument) {
   try {
     const current = await file.handle.getFile()
     if ((await current.text()) !== file.contents)
-      throw Error('File changed on disk. Save a copy to keep your edits.')
+      throw Error('磁盘上的文件已更改，请保存副本以保留你的编辑。')
     await stream.write(contents)
     await stream.close()
     file.contents = contents
@@ -108,7 +108,7 @@ class Workspace {
         this.saved = doc
         this.error = ''
       } catch (error) {
-        this.error = error instanceof Error ? error.message : 'Save failed'
+        this.error = error instanceof Error ? error.message : '保存失败'
         throw error
       } finally {
         this.writing = undefined
@@ -118,13 +118,13 @@ class Workspace {
 
   async save() {
     if (b.busy || !this.active) return
-    await this.flush().catch(() => b.toast('Save failed. Check the sidebar.'))
+    await this.flush().catch(() => b.toast('保存失败，请查看侧边栏。'))
     b.render()
   }
 
   private checkReady() {
     if (b.busy || b.imports || b.edit || b.renaming || b.presentation >= 0)
-      throw Error('Finish editing or importing first')
+      throw Error('请先完成编辑或导入')
   }
 
   private async run(action: () => Promise<void>) {
@@ -136,7 +136,7 @@ class Workspace {
       await action()
     } catch (error) {
       if (!(error instanceof DOMException && error.name === 'AbortError'))
-        b.toast(error instanceof Error ? error.message : 'Could not open board')
+        b.toast(error instanceof Error ? error.message : '无法打开画板')
     } finally {
       this.pending = false
       b.render()
@@ -145,7 +145,7 @@ class Workspace {
 
   private load(doc: BoardDocument, file?: BoardFile) {
     this.checkReady()
-    if (this.dirty || this.writing) throw Error('Board changed. Try again.')
+    if (this.dirty || this.writing) throw Error('画板内容已更改，请重试。')
     if (!this.active) this.draft = snapshot()
     this.active = file
     this.saved = doc
@@ -167,7 +167,7 @@ class Workspace {
   openFolder() {
     return this.run(async () => {
       const picker = window as Window & Picker
-      if (!picker.showDirectoryPicker) throw Error('Open this page in Chrome or Edge on localhost to choose a folder.')
+      if (!picker.showDirectoryPicker) throw Error('请选择 Chrome 或 Edge 浏览器，通过 localhost 打开此页面后再选择文件夹。')
       const folder = await picker.showDirectoryPicker({ mode: 'readwrite' })
       const names = await list(folder)
       await this.flush()
@@ -194,7 +194,7 @@ class Workspace {
       try {
         doc = decode(contents)
       } catch {
-        throw Error('Invalid or unsupported board file')
+        throw Error('画板文件无效或格式不受支持')
       }
       this.load(doc, { handle, contents })
     })
@@ -203,12 +203,12 @@ class Workspace {
   create(copy: boolean) {
     return this.run(async () => {
       const folder = this.folder!
-      const name = prompt('Board file name', copy ? b.scene.name : 'untitled')?.trim().replace(/\.board\.json$/i, '')
+      const name = prompt('画板文件名', copy ? b.scene.name : '未命名')?.trim().replace(/\.board\.json$/i, '')
       if (!name) return
-      if (/[\\/:*?"<>|]/.test(name) || name === '.' || name === '..') throw Error('Invalid file name')
+      if (/[\\/:*?"<>|]/.test(name) || name === '.' || name === '..') throw Error('文件名无效')
       const filename = name + extension
       const names = await list(folder)
-      if (names.some((n) => n.toLowerCase() === filename.toLowerCase())) throw Error('File already exists')
+      if (names.some((n) => n.toLowerCase() === filename.toLowerCase())) throw Error('文件已存在')
       if (copy) await this.writing?.catch(() => {})
       else await this.flush()
       this.checkReady()
@@ -222,7 +222,7 @@ class Workspace {
       if (!copy) return this.load(doc, file)
       this.checkReady()
       if (this.writing) await this.writing.catch(() => {})
-      if (!this.active) this.draft = { scene: { name: 'untitled', items: [] }, mode: 'diagram', slides: [] }
+      if (!this.active) this.draft = { scene: { name: '未命名', items: [] }, mode: 'diagram', slides: [] }
       this.active = file
       this.error = ''
       this.saved = doc

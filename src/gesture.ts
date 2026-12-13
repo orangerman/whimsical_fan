@@ -158,7 +158,7 @@ export function hit(el: Element) {
 function placement(p: Point) {
   const kind = b.tool as Kind
   const item = b.make(kind, p)
-  if (kind === 'section') item.text = 'Section ' + (b.layers.length + 1)
+  if (kind === 'section') item.text = '分区 ' + (b.layers.length + 1)
   if (kind === 'link' && pendingLink) {
     item.url = pendingLink
     item.text = pendingLink

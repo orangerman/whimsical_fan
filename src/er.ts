@@ -209,7 +209,7 @@ function layoutDomains(tables: Item[], edges: Item[], direction: string) {
 }
 
 export function convertEntity(items: Item[], table: Item) {
-  const name = table.cells![0][0] || 'Entity'
+  const name = table.cells![0][0] || '实体'
   const cells = table.cells!.map((row, i) => (i ? row : [name, row[1]]))
   const entity = {
     ...table,

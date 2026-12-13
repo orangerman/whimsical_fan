@@ -1,6 +1,6 @@
 import { mermaid, toMermaid } from './convert.ts'
 import { board, type Board } from './board.ts'
-import type { Kind } from './catalog.ts'
+import { title, type Kind } from './catalog.ts'
 import { indexItems, itemBox, moved, sceneBox } from './geometry.ts'
 import {
   autoLayout,
@@ -119,7 +119,7 @@ function changeset(b: Board, tool: string, args: Args) {
     items = root.type === 'stack' ? stackCards(items, id) : layoutMind(items, root)
   }
   const ids = created.filter((id) => index.has(id))
-  b.commit(items, 'MCP · ' + tool, ids.length ? ids : b.selection, args.name)
+  b.commit(items, 'MCP · ' + title(tool), ids.length ? ids : b.selection, args.name)
   if (args.fit || (tool === 'draw_diagram' && args.fit !== false)) b.fit()
   return { created: ids }
 }
@@ -138,7 +138,7 @@ export function execute(b: Board, tool: string, args: Args) {
       const items = mermaid(args.source || '', args.at || point)
       if (!items.length) throw Error('No editable diagram found')
       const created = items.map((i) => i.id)
-      b.commit([...b.items, ...items], 'Import Mermaid', created)
+      b.commit([...b.items, ...items], '导入 Mermaid 图表', created)
       if (args.fit !== false) b.fit(items)
       result = { created }
       break

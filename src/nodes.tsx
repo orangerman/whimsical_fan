@@ -2,7 +2,7 @@ import { Domains, Entity, overviewIndex, type erFocus } from './ErView.tsx'
 import { cardinalityLabel } from './er.ts'
 import { memo, type CSSProperties } from 'react'
 import { board, hasTitle } from './board.ts'
-import { isFrame, isWire } from './catalog.ts'
+import { isFrame, isWire, title } from './catalog.ts'
 import { Glyph, OfflineIcon } from './icons.tsx'
 import { CodeText } from './code.tsx'
 import { appearance } from './model.ts'
@@ -400,7 +400,7 @@ export const Node = memo(function Node({
         {!preview && (
           <button
             data-addcard=""
-            aria-label="Add card"
+            aria-label="添加卡片"
             style={{
               top: Math.max(
                 i.text ? 48 : 12,
@@ -425,7 +425,7 @@ export const Node = memo(function Node({
         </div>
         <div className="wire-label">
           {!preview && (
-            <button aria-label="Complete card" data-toggle="" className={i.checked ? 'done' : ''}>
+            <button aria-label="标记卡片为已完成" data-toggle="" className={i.checked ? 'done' : ''}>
               {i.checked && <Glyph name="check" size={13} />}
             </button>
           )}
@@ -460,7 +460,7 @@ export const Node = memo(function Node({
           >
             {icon}
             {type === 'code' ? (
-              <CodeText text={text} language={i.language} />
+              <CodeText text={text} language={i.language && title(i.language)} />
             ) : i.html ? (
               <div dangerouslySetInnerHTML={{ __html: clean(i.html) }} />
             ) : (
@@ -476,7 +476,7 @@ export const Node = memo(function Node({
               board.toggle('lang')
             }}
           >
-            {i.language}
+            {i.language && title(i.language)}
           </button>
         )}
       </>

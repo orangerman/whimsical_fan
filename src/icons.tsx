@@ -499,37 +499,37 @@ export function IconList({ pick }: { pick: (name: string) => void }) {
       .catch(() => fail(true))
   }, [])
   const groups = [
-    'Accessibility',
-    'Animals/Nature',
-    'Arrows',
-    'Beauty',
-    'Business/Finance',
-    'Clothes/Accessories',
-    'Cloud/AWS',
-    'Cloud/Azure',
-    'Cloud/Cloudflare',
-    'Cloud/Google',
-    'Cloud/Kubernetes',
-    'Design/Development',
-    'Emoticons',
-    'Energy/Environment',
-    'Entertainment',
-    'Family/Kids',
-    'Farming/Gardening',
-    'Files/Folders',
-    'Flags',
-    'Food',
-    'Gaming',
-    'Healthcare/Medical',
-    'Holidays',
-    'Home/Buildings',
-    'Maps/Location',
-    'Music',
-    'Science',
-    'Social',
-    'Technology',
-    'Travel',
-    'Weather',
+    '无障碍',
+    '动物与自然',
+    '箭头',
+    '美妆',
+    '商业与金融',
+    '服饰与配件',
+    '云服务 · AWS',
+    '云服务 · Azure',
+    '云服务 · Cloudflare',
+    '云服务 · Google',
+    '云服务 · Kubernetes',
+    '设计与开发',
+    '表情',
+    '能源与环境',
+    '娱乐',
+    '家庭与儿童',
+    '农业与园艺',
+    '文件与文件夹',
+    '旗帜',
+    '美食',
+    '游戏',
+    '医疗健康',
+    '节日',
+    '家居与建筑',
+    '地图与位置',
+    '音乐',
+    '科学',
+    '社交',
+    '科技',
+    '旅行',
+    '天气',
   ]
   const terms = [
     'access|wheelchair|ear|eye|hand|braille',
@@ -564,8 +564,9 @@ export function IconList({ pick }: { pick: (name: string) => void }) {
     'plane|car-|travel|bus|train|taxi',
     'weather|sun|rain|cloud|snow',
   ]
-  const group = groups.indexOf(query)
-  const matches = group === -1 ? null : new RegExp(terms[group])
+  const chineseQuery = /[一-鿿]/.test(query)
+  const categories = terms.filter((_, index) => chineseQuery && groups[index].includes(query))
+  const matches = categories.length ? new RegExp(categories.join('|')) : null
   const filtered = all.filter(
     (n) =>
       (!set || n.startsWith(set + ':')) &&
@@ -576,7 +577,7 @@ export function IconList({ pick }: { pick: (name: string) => void }) {
       <div className="find">
         <input
           autoFocus
-          placeholder="Search icons"
+          placeholder="搜索图标"
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
@@ -584,7 +585,7 @@ export function IconList({ pick }: { pick: (name: string) => void }) {
           }}
         />
         {['', 'mdi', 'lucide'].map((s, i) => (
-          <Btn key={s} label={['All icons', 'Filled', 'Outline'][i]} active={s === set} onClick={() => change(s)}>
+          <Btn key={s} label={['全部图标', '实心', '线框'][i]} active={s === set} onClick={() => change(s)}>
             {i === 0 ? '🌈' : i === 1 ? '■' : '□'}
           </Btn>
         ))}
@@ -613,7 +614,7 @@ export function IconList({ pick }: { pick: (name: string) => void }) {
               }}
             >
               <Glyph name="left" />
-              Categories
+              图标分类
             </button>
             <div className="symbol-grid">
               {filtered.slice(0, limit).map((n) => (
@@ -623,7 +624,7 @@ export function IconList({ pick }: { pick: (name: string) => void }) {
               ))}
             </div>
             {!filtered.length && (
-              <p>{failed ? 'Icon library unavailable' : all.length ? 'No icons found' : 'Loading icons…'}</p>
+              <p>{failed ? '图标库暂不可用' : all.length ? '未找到图标' : '正在加载图标…'}</p>
             )}
           </>
         )}

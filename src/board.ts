@@ -1,4 +1,4 @@
-import { cardColors, isContainer, isFrame, isShape, notes, type Kind, type Mode, type Tool } from './catalog.ts'
+import { cardColors, isContainer, isFrame, isShape, notes, title, type Kind, type Mode, type Tool } from './catalog.ts'
 import { indexItems, itemBox, sceneBox } from './geometry.ts'
 import {
   arrange,
@@ -35,7 +35,7 @@ import {
 type State = { scene: Scene; selection: string[]; label: string }
 export type Edit = { id: string; cell?: [number, number]; label?: number; initial?: string }
 export class Board {
-  scene: Scene = { items: [], name: 'untitled' }
+  scene: Scene = { items: [], name: '未命名' }
   selection: string[] = []
   view: View = { x: 0, y: 0, z: 1 }
   width = 1000
@@ -305,7 +305,7 @@ export class Board {
     this.cell = undefined
     this.close()
   }
-  patch(patch: Partial<Item>, ids = this.selection, label = 'Edit') {
+  patch(patch: Partial<Item>, ids = this.selection, label = '编辑') {
     const valid = ids.filter((id) => !this.index.get(id)?.locked || 'locked' in patch)
     if (!valid.length) return
     if (patch.fill && this.current?.type === 'note') this.noteColor = patch.fill
@@ -336,7 +336,7 @@ export class Board {
   add(item: Item, edit = true) {
     let next = isContainer(item.type) || item.type === 'stack' ? [item, ...this.items] : [...this.items, item]
     if (item.type === 'card') next = dropCard(next, item.id)
-    this.commit(next, 'Add ' + item.type, [item.id])
+    this.commit(next, '添加' + title(item.type), [item.id])
     this.cell = undefined
     if (!this.toolLock && this.palette !== 'draw') this.close()
     if (edit && !this.toolLock) this.startEdit(item)
@@ -376,21 +376,21 @@ export class Board {
       return
     }
     const added = quickAdd(i, side, reverse)
-    this.commit([...this.items, ...added], 'Quick add', [added[0].id])
+    this.commit([...this.items, ...added], '快速添加', [added[0].id])
     this.reveal(added[0])
     this.startEdit(added[0])
   }
   branch(i: Item, how: 'child' | 'sibling' | 'above' | 'parent', left = false) {
     if (!i.parent && (how === 'sibling' || how === 'above')) how = 'child'
     const { items, child } = mindAdd(this.items, this.index.get(i.id)!, how, left)
-    this.commit(items, 'Add ' + how, [child.id])
+    this.commit(items, '添加' + title(how), [child.id])
     const added = this.current!
     this.reveal(added)
     this.startEdit(added)
   }
   addCard(stack: Item) {
     const card = this.make('card', { x: stack.x + 12, y: stack.y + 48 }, { parent: stack.id })
-    this.commit(stackCards([...this.items, card], stack.id), 'Add card', [card.id])
+    this.commit(stackCards([...this.items, card], stack.id), '添加卡片', [card.id])
     const added = this.current!
     this.reveal(added)
     this.startEdit(added)
@@ -449,12 +449,12 @@ export class Board {
   }
   component(detach = false) {
     if (!detach && this.selected.some((n) => n.symbol || n.type === 'sequence')) {
-      this.toast('Select objects outside a component or sequence')
+      this.toast('请选择组件或时序图以外的对象')
       return
     }
     const componentName = detach
       ? undefined
-      : 'Component ' + (new Set(this.items.filter((i) => i.symbol && !i.instance).map((i) => i.symbol)).size + 1)
+      : '组件 ' + (new Set(this.items.filter((i) => i.symbol && !i.instance).map((i) => i.symbol)).size + 1)
     this.patch({
       symbol: detach ? undefined : uid(),
       componentName,
@@ -475,12 +475,12 @@ export class Board {
     this.patch(
       { x: x - item.h / 2, y: y - item.w / 2, w: item.h, h: item.w, rotation: ((item.rotation || 0) + 90) % 360 },
       [item.id],
-      'Rotate',
+      '旋转',
     )
   }
   saveStyle() {
     if (this.current) this.defaults.set(this.current.type, styleOf(this.current))
-    this.toast('Default style updated')
+    this.toast('已更新默认样式')
   }
   expanded() {
     return expand(
@@ -495,7 +495,7 @@ export class Board {
       this.make(
         'section',
         { x: area.x - 36, y: area.y - 36 },
-        { w: area.w + 72, h: area.h + 72, text: 'Section ' + (this.layers.length + 1) },
+        { w: area.w + 72, h: area.h + 72, text: '分区' + (this.layers.length + 1) },
       ),
       false,
     )

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { board as b } from './board.ts'
 import { cardColors, isShape, notes, palette, shapes, title } from './catalog.ts'
-import { chooseFile, labelFor, run, shortcut } from './commands.ts'
+import { chooseFile, run, shortcut } from './commands.ts'
 import { convertEntity } from './er.ts'
 import { commitEditor } from './editor.tsx'
 import { anchor, endpoints, indexItems, itemBox, route, sides, sizes } from './geometry.ts'
@@ -18,6 +18,7 @@ export function Row({
   active,
   children,
   hint,
+  raw,
 }: {
   name: string
   icon?: string
@@ -25,12 +26,13 @@ export function Row({
   active?: boolean
   children?: ReactNode
   hint?: string
+  raw?: boolean
 }) {
-  const key = hint ?? shortcut(name)
+  const key = hint ?? (raw ? '' : shortcut(name))
   return (
     <button type="button" className={'row' + (active ? ' chosen' : '')} onClick={onClick || (() => run(name))}>
       {icon && <Glyph name={icon} size={17} />}
-      <span>{labelFor(name)}</span>
+      <span>{raw ? name : title(name)}</span>
       {children || (key && <kbd>{key}</kbd>)}
     </button>
   )
@@ -59,8 +61,8 @@ export function Colors({
         </button>
       ))}
       <input
-        title="Custom color"
-        aria-label="Custom color"
+        title="自定义颜色"
+        aria-label="自定义颜色"
         type="color"
         value={/^#[0-9a-f]{6}$/i.test(value) ? value : '#808080'}
         onChange={(e) => onPick(e.target.value)}
@@ -69,7 +71,7 @@ export function Colors({
   )
 }
 function tableEdit(i: Item, axis: Axis, action: TableAction, index: number, value = 0) {
-  b.commit(updateTable(b.items, i, axis, action, index, value), action + ' ' + axis)
+  b.commit(updateTable(b.items, i, axis, action, index, value), title(action) + title(axis))
   b.cell = undefined
   b.render()
 }
@@ -79,7 +81,7 @@ function TableAdd({ item, axis, index, position }: { item: Item; axis: Axis; ind
   const [start, setStart] = useState<number>()
   const pixel = (e: React.PointerEvent) => (col ? e.clientX : e.clientY)
   const size = col ? 96 : 40
-  const label = 'Insert after ' + axis + ' ' + index
+  const label = '在第 ' + index + ' ' + title(axis) + '后插入'
   return (
     <button
       className="cell-add no-drag"
@@ -116,7 +118,7 @@ function TableAdd({ item, axis, index, position }: { item: Item; axis: Axis; ind
           next = updateTable(next, table, axis, count > 0 ? 'insert' : 'delete', count > 0 ? index : index - k - 1)
         }
         b.cell = undefined
-        b.commit(next, count > 0 ? 'Insert cells' : 'Delete cells')
+        b.commit(next, count > 0 ? '插入单元格' : '删除单元格')
         setCount(0)
       }}
       onClick={(e) => {
@@ -137,12 +139,12 @@ function TableHandles({ i }: { i: Item }) {
         let pos = 0
         return sizes(i, axis).map((value, k) => {
           pos += value * z
-          const label = axis + ' ' + (k + 1)
+          const label = '第 ' + (k + 1) + ' ' + title(axis)
           return (
             <span key={label}>
               <button
                 className="cell-grab no-drag"
-                aria-label={'Select ' + label}
+                aria-label={'选择' + label}
                 draggable={!i.erDomain || k > 0}
                 onDragStart={(e) => e.dataTransfer.setData('text/board-' + axis, String(k))}
                 onDragOver={(e) => e.preventDefault()}
@@ -454,7 +456,7 @@ export function FloatBar() {
   }
   const toggle = (name: string) => set(sub === name ? '' : name)
   const small = (name: string, icon: string, fn: () => void, active = false) => (
-    <Btn key={name} label={name} icon={icon} active={active} onClick={fn} />
+    <Btn key={name} label={title(name)} icon={icon} active={active} onClick={fn} />
   )
   const size = (diff: number) => patch({ fontSize: clamp(style.fontSize + diff, 6, 256) })
   const fmt = (field: 'bold' | 'italic' | 'strike' | 'underline') =>
@@ -479,11 +481,11 @@ export function FloatBar() {
   const arrange = (action: string, icon = action) => small(title(action), icon, () => b.arrange(action))
   const fontSize = (
     <div className="strip">
-      {small('Decrease font size', 'minus', () => size(-2))}
-      <Btn label="Font size" onClick={() => toggle('size')}>
+      {small('减小字号', 'minus', () => size(-2))}
+      <Btn label="字号" onClick={() => toggle('size')}>
         {[16, 18].includes(style.fontSize) ? 'M' : style.fontSize}
       </Btn>
-      {small('Increase font size', 'plus', () => size(2))}
+      {small('增大字号', 'plus', () => size(2))}
     </div>
   )
   const width = Math.min(
@@ -513,7 +515,7 @@ export function FloatBar() {
           small('Unlock', 'unlock', () => b.patch({ locked: false }))
         ) : labelMode ? (
           <>
-            {small('Back', 'left', commitEditor)}
+            {small('返回', 'left', commitEditor)}
             <em />
             {fontSize}
             <em />
@@ -525,36 +527,36 @@ export function FloatBar() {
             <em />
             {small('Bulleted list', 'list', () => document.execCommand('insertUnorderedList'))}
             {small('Add link', 'link', () => b.toggle('url'))}
-            {chooseColor('color', 'Text color')}
+            {chooseColor('color', '文字颜色')}
             <em />
             <div className="strip">
-              {small('No background', 'dashed', () => patch({ fill: 'transparent' }), i.fill === 'transparent')}
-              {small('Solid background', 'square', () => patch({ fill: '#2c3743' }), i.fill !== 'transparent')}
+              {small('无背景', 'dashed', () => patch({ fill: 'transparent' }), i.fill === 'transparent')}
+              {small('纯色背景', 'square', () => patch({ fill: '#2c3743' }), i.fill !== 'transparent')}
             </div>
           </>
         ) : table && i.erDomain ? (
           <>
-            {small('Business domain', 'section', () => {
-              const name = window.prompt('Business domain', i.erDomain)?.trim()
+            {small('业务域', 'section', () => {
+              const name = window.prompt('业务域', i.erDomain)?.trim()
               if (name) b.patch({ erDomain: name })
             })}
-            {small('Add field', 'plus', () => tableEdit(i, 'row', 'insert', (b.cell?.[0] ?? i.cells!.length - 1) + 1))}
-            {b.cell && b.cell[0] > 0 && small('Delete field', 'trash', () => tableEdit(i, 'row', 'delete', b.cell![0]))}
+            {small('添加字段', 'plus', () => tableEdit(i, 'row', 'insert', (b.cell?.[0] ?? i.cells!.length - 1) + 1))}
+            {b.cell && b.cell[0] > 0 && small('删除字段', 'trash', () => tableEdit(i, 'row', 'delete', b.cell![0]))}
             <em />
           </>
         ) : table ? (
           <>
-            {i.cells![0].length === 2 && small('Convert to ER entity', 'table', () => {
-              b.commit(convertEntity(b.items, i), 'Convert to ER entity')
+            {i.cells![0].length === 2 && small('转换为 ER 实体', 'table', () => {
+              b.commit(convertEntity(b.items, i), '转换为 ER 实体')
             })}
             {fontSize}
             <em />
-            {chooseColor('fill', 'Fill')}
+            {chooseColor('fill', '填充色')}
             <em />
             <div className="strip">
               {(['header', 'column', 'stripes', 'plain', 'solid'] as const).map((v, k) =>
                 small(
-                  title(v),
+                  ['首行突出显示', '首列突出显示', '隔行底色', '简洁表格', '纯色表格'][k],
                   ['sequence', 'columns', 'table', 'square', 'fill'][k],
                   () => b.patch({ tableStyle: v }),
                   (i.tableStyle || 'header') === v,
@@ -565,7 +567,7 @@ export function FloatBar() {
           </>
         ) : textMode ? (
           <>
-            {small('Back', 'left', () => {
+            {small('返回', 'left', () => {
               text(false)
               set('')
             })}
@@ -580,19 +582,19 @@ export function FloatBar() {
             </div>
             <em />
             {small('Bulleted list', 'list', () => document.execCommand('insertUnorderedList'))}
-            {small('Numbered list', 'ordered', () => document.execCommand('insertOrderedList'))}
-            {chooseColor('color', 'Text color')}
+            {small('有序列表', 'ordered', () => document.execCommand('insertOrderedList'))}
+            {chooseColor('color', '文字颜色')}
             <em />
             <div className="strip">
               {(['left', 'center', 'right'] as const).map((v) =>
-                small('Align ' + v, 'align' + title(v), () => patch({ align: v }), style.align === v),
+                small(title(v), 'align' + v[0].toUpperCase() + v.slice(1), () => patch({ align: v }), style.align === v),
               )}
             </div>
             <em />
             <div className="strip">
               {(['top', 'center', 'bottom'] as const).map((v) =>
                 small(
-                  'Vertical ' + v,
+                  title(v === 'center' ? 'middle' : v),
                   v === 'center' ? 'middle' : v,
                   () => patch({ vertical: v }),
                   style.vertical === v,
@@ -615,12 +617,12 @@ export function FloatBar() {
             {arrange('distributeX')}
             {arrange('distributeY')}
             {arrange('auto')}
-            {chooseColor('fill', 'Fill')}
-            {small('Filter selection', 'settings', () => toggle('filter'))}
+            {chooseColor('fill', '填充色')}
+            {small('筛选选中对象', 'settings', () => toggle('filter'))}
           </>
         ) : (
           <>
-            {small('Text formatting', 'text', () => {
+            {small('文本格式', 'text', () => {
               text(true)
               set('')
               if (!b.edit) b.startEdit(i)
@@ -628,40 +630,40 @@ export function FloatBar() {
             <em />
             {i.type === 'connector' ? (
               <>
-                {chooseColor('stroke', 'Connector color')}
+                {chooseColor('stroke', '连接线颜色')}
                 {(['straight', 'elbow', 'curve'] as const).map((route) =>
                   small(title(route), route, () => b.patch({ route, bend: undefined }), i.route === route),
                 )}
-                {small('Starting point', 'left', () => toggle('start'))}
-                {small('Ending point', 'right', () => toggle('end'))}
-                {small('Reverse', 'reverse', () => b.patch({ a: i.b, b: i.a }))}
-                {small('Line hops', 'raise', () => toggle('hop'), !!i.hop && i.hop !== 'none')}
-                {small('Line style', 'settings', () => toggle('line'))}
-                {chooseColor('fill', 'Label background')}
+                {small('起点', 'left', () => toggle('start'))}
+                {small('终点', 'right', () => toggle('end'))}
+                {small('反转方向', 'reverse', () => b.patch({ a: i.b, b: i.a }))}
+                {small('跨线样式', 'raise', () => toggle('hop'), !!i.hop && i.hop !== 'none')}
+                {small('线条样式', 'settings', () => toggle('line'))}
+                {chooseColor('fill', '标签背景')}
               </>
             ) : (
               <>
-                {isShape(i.type) && i.type !== 'table' && small('Change shape', 'shapes', () => toggle('shape'))}
+                {isShape(i.type) && i.type !== 'table' && small('更改形状', 'shapes', () => toggle('shape'))}
                 {['iphone', 'android', 'tablet', 'duo'].includes(i.type) && (
                   <>
                     {small(
-                      'Status bar',
+                      '状态栏',
                       'panel',
                       () => b.patch({ statusBar: i.statusBar === false }),
                       i.statusBar !== false,
                     )}
-                    {small('Keyboard', 'grid', () => b.patch({ keyboard: !i.keyboard }), i.keyboard)}
+                    {small('键盘', 'grid', () => b.patch({ keyboard: !i.keyboard }), i.keyboard)}
                   </>
                 )}
                 {i.type === 'annotation' &&
-                  small('Number automatically', 'hash', () => b.patch({ numbered: !i.numbered }), !!i.numbered)}
+                  small('自动编号', 'hash', () => b.patch({ numbered: !i.numbered }), !!i.numbered)}
                 {i.type === 'mind' &&
-                  small(i.src ? 'Remove image' : 'Attach image', 'image', () => {
+                  small(i.src ? '移除图片' : '添加图片', 'image', () => {
                     if (i.src) b.patch({ src: undefined, h: i.parent ? 42 : 72 })
                     else chooseFile('image')
                   })}
-                {i.type === 'card' && small('Card details', 'expand', () => b.toggle('card'))}
-                {i.type === 'mind' && small('Add child', 'plus', () => b.branch(i, 'child'))}
+                {i.type === 'card' && small('卡片详情', 'expand', () => b.toggle('card'))}
+                {i.type === 'mind' && small('添加子节点', 'plus', () => b.branch(i, 'child'))}
                 {[
                   'slider',
                   'progress',
@@ -672,35 +674,35 @@ export function FloatBar() {
                   'checkbox',
                   'switch',
                   'radio',
-                ].includes(i.type) && small('State', 'settings', () => toggle('state'))}
+                ].includes(i.type) && small('状态', 'settings', () => toggle('state'))}
                 {i.type === 'code' &&
-                  small('Language', 'code', () => {
+                  small('编程语言', 'code', () => {
                     commitEditor()
                     b.toggle('lang')
                   })}
-                {i.type !== 'stroke' && chooseColor('fill', 'Fill')}
+                {i.type !== 'stroke' && chooseColor('fill', '填充色')}
                 <em />
                 {i.type !== 'note' && (
                   <>
                     <div className="strip">
-                      {small('Solid fill', 'square', () => patch({ fill: i.stroke, weight: 0 }))}
+                      {small('纯色填充', 'square', () => patch({ fill: i.stroke, weight: 0 }))}
                       {small(
-                        'Outline',
+                        '轮廓',
                         'rectangle',
                         () => patch({ weight: 2, dash: 'solid', fill: '#0d1114' }),
                         i.weight > 0 && i.dash === 'solid',
                       )}
-                      {small('Dashed', 'dashed', () => patch({ dash: 'dashed', weight: 2 }), i.dash === 'dashed')}
+                      {small('虚线', 'dashed', () => patch({ dash: 'dashed', weight: 2 }), i.dash === 'dashed')}
                     </div>
-                    {chooseColor('stroke', 'Border color')}
-                    {small('Line style', 'settings', () => toggle('line'))}
+                    {chooseColor('stroke', '边框颜色')}
+                    {small('线条样式', 'settings', () => toggle('line'))}
                   </>
                 )}
                 <em />
-                {small('Icon', 'icon', () => toggle('icons'))}
+                {small('图标', 'icon', () => toggle('icons'))}
                 {(isShape(i.type) || i.type === 'image' || i.type === 'icon') &&
-                  small('Rotate', 'rotate', () => b.rotate(i))}
-                {i.type === 'mind' && i.parent && small('Flip branch', 'flip', () => b.patch({ flip: !i.flip }))}
+                  small('旋转', 'rotate', () => b.rotate(i))}
+                {i.type === 'mind' && i.parent && small('翻转分支', 'flip', () => b.patch({ flip: !i.flip }))}
               </>
             )}
           </>
@@ -710,10 +712,10 @@ export function FloatBar() {
             <em />
             {small(i.symbol && !i.instance ? 'Create instance' : 'Duplicate', 'copy', () => b.duplicate())}
             {table
-              ? !i.erDomain && small('Text formatting', 'text', () => text(true))
+              ? !i.erDomain && small('文本格式', 'text', () => text(true))
               : small('Add link', 'link', () => b.toggle('url'))}
             <em />
-            {small('More options', 'options', () => toggle('more'))}
+            {small('更多选项', 'options', () => toggle('more'))}
           </>
         )}
       </div>
@@ -747,7 +749,7 @@ export function FloatBar() {
           {sub === 'icons' && (
             <>
               <Row
-                name="Remove icon"
+                name="移除图标"
                 onClick={() => {
                   b.patch({ icon: undefined })
                   set('')
@@ -812,7 +814,7 @@ export function FloatBar() {
             ))}
           {sub === 'state' && (
             <>
-              <Row name="Checked" active={i.checked} onClick={() => b.patch({ checked: !i.checked })} />
+              <Row name="已选中" active={i.checked} onClick={() => b.patch({ checked: !i.checked })} />
               <input
                 type="range"
                 min="0"
@@ -828,7 +830,7 @@ export function FloatBar() {
                 {[...new Set(b.selected.map((n) => n[key]))].map((v) => (
                   <Row
                     key={v}
-                    name={title(key) + ' · ' + v}
+                    name={(key === 'stroke' ? '边框色' : title(key)) + ' · ' + title(v)}
                     onClick={() => {
                       b.select(b.selected.filter((n) => n[key] === v).map((n) => n.id))
                       set('')
@@ -838,7 +840,7 @@ export function FloatBar() {
               </div>
             ))}
           {sub === 'table' && <TableMenu i={i} />}
-          {sub === 'more' && table && <Row name="Rows and columns" icon="table" onClick={() => set('table')} />}
+          {sub === 'more' && table && <Row name="行和列" icon="table" onClick={() => set('table')} />}
           {sub === 'more' && (
             <ActionList
               close={() => {
@@ -861,14 +863,14 @@ export function TableMenu({ i }: { i: Item }) {
         const pos = axis === 'row' ? r : c
         return (
           <div key={axis}>
-            {(!i.erDomain || pos > 0) && <Row name={'Insert ' + axis + ' before'} onClick={() => tableEdit(i, axis, 'insert', pos)} />}
-            <Row name={'Insert ' + axis + ' after'} onClick={() => tableEdit(i, axis, 'insert', pos + 1)} />
-            {(!i.erDomain || pos > 0) && <Row name={'Delete ' + axis} onClick={() => tableEdit(i, axis, 'delete', pos)} />}
+            {(!i.erDomain || pos > 0) && <Row name={axis === 'row' ? '在上方插入行' : '在左侧插入列'} onClick={() => tableEdit(i, axis, 'insert', pos)} />}
+            <Row name={axis === 'row' ? '在下方插入行' : '在右侧插入列'} onClick={() => tableEdit(i, axis, 'insert', pos + 1)} />
+            {(!i.erDomain || pos > 0) && <Row name={'删除' + title(axis)} onClick={() => tableEdit(i, axis, 'delete', pos)} />}
           </div>
         )
       })}
-      <Row name="Sort ascending" onClick={() => tableEdit(i, 'row', 'asc', 0, c)} />
-      <Row name="Sort descending" onClick={() => tableEdit(i, 'row', 'desc', 0, c)} />
+      <Row name="升序排列" onClick={() => tableEdit(i, 'row', 'asc', 0, c)} />
+      <Row name="降序排列" onClick={() => tableEdit(i, 'row', 'desc', 0, c)} />
     </>
   )
 }

@@ -151,7 +151,7 @@ function Stage() {
       ref={ref}
       style={dotStyle}
       role="application"
-      aria-label="Board canvas"
+      aria-label="画板画布"
       onClick={(e) => {
         if ((e.target as Element).closest('a')) e.preventDefault()
       }}
@@ -189,7 +189,7 @@ function Stage() {
         className="canvas-input"
         ref={input}
         tabIndex={-1}
-        aria-label="Canvas keyboard input"
+        aria-label="画布键盘输入"
         spellCheck={false}
         autoComplete="off"
         onInput={(e) => {
@@ -223,7 +223,7 @@ function App() {
   useTimer()
   const showing = b.presentation >= 0
   useEffect(() => {
-    document.title = b.scene.name + ' · Board'
+    document.title = b.scene.name + ' · 画板'
   }, [b.scene.name])
   useEffect(() => {
     function close(e: KeyboardEvent) {

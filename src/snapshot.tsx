@@ -53,8 +53,8 @@ export async function copyImage() {
       .then((url) => fetch(url))
       .then((r) => r.blob())
     await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })])
-    board.toast('Copied as image')
+    board.toast('已复制为图片')
   } catch {
-    board.toast('Clipboard unavailable')
+    board.toast('无法访问剪贴板')
   }
 }

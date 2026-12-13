@@ -64,7 +64,7 @@ export async function importFiles(files: File[], at?: Point) {
   try {
     await addFiles(files, at)
   } catch {
-    b.toast('Could not read file')
+    b.toast('无法读取文件')
   } finally {
     b.imports--
   }
@@ -91,7 +91,7 @@ async function addFiles(files: File[], at?: Point) {
       try {
         await image.decode()
       } catch {
-        b.toast('Cannot read image')
+        b.toast('无法读取图片')
         continue
       }
       const scale = Math.min(1, 560 / image.width, 440 / image.height)
@@ -139,7 +139,7 @@ export async function copyText(text: string, success: string) {
       document.body.append(input)
       try {
         input.select()
-        if (!document.execCommand('copy')) throw Error('Copy failed')
+        if (!document.execCommand('copy')) throw Error('复制失败')
       } finally {
         input.remove()
         if (previous instanceof HTMLElement) previous.focus({ preventScroll: true })
@@ -147,7 +147,7 @@ export async function copyText(text: string, success: string) {
     }
     b.toast(success)
   } catch {
-    b.toast('Clipboard unavailable')
+    b.toast('无法访问剪贴板')
   }
 }
 const actions: Record<string, () => void> = {
@@ -158,7 +158,7 @@ const actions: Record<string, () => void> = {
   'Copy as Mermaid': () => {
     const ids = b.expanded()
     const items = ids.size ? b.items.filter((i) => ids.has(i.id)) : b.items
-    void copyText(toMermaid(items), 'Mermaid copied')
+    void copyText(toMermaid(items), '已复制 Mermaid 代码')
   },
   Undo: () => b.travel(),
   Redo: () => b.travel(false),
@@ -211,7 +211,7 @@ const actions: Record<string, () => void> = {
   Present: () => b.present(),
   'Copy as image': () => void import('./snapshot.tsx').then((m) => m.copyImage()),
   'Copy link to object': () => {
-    if (b.current) void copyText('#' + b.current.id, 'Object link copied')
+    if (b.current) void copyText('#' + b.current.id, '已复制对象链接')
   },
   'Edit text': () => {
     if (b.current) b.startEdit(b.current)
@@ -263,8 +263,8 @@ export function run(name: string) {
 export const commands = [
   ...new Set([...tools, ...kinds.filter((t) => t !== 'stroke'), 'diagram', 'wireframe', ...commandNames]),
 ]
-export const labelFor = (name: string) => (commandNames.includes(name) ? name : title(name))
 export const shortcut = (name: string) =>
+  (name === 'pan' && '空格键') ||
   (b.mode === 'wireframe' ? wireKeys[name] : b.mode === 'card' ? cardKeys[name] : undefined) ||
   keys[name] ||
   commandKeys[name]
@@ -328,7 +328,7 @@ function keydown(e: KeyboardEvent) {
       const col = range.firstRow === 0 && range.lastRow === i.cells!.length - 1 && range.firstCol === range.lastCol
       b.commit(
         updateTable(b.items, i, col ? 'col' : 'row', 'delete', col ? range.firstCol : range.firstRow),
-        'Delete ' + (col ? 'column' : 'row'),
+        col ? '删除列' : '删除行',
       )
       b.cell = undefined
     })
@@ -367,7 +367,7 @@ function keydown(e: KeyboardEvent) {
       }
       b.commit(
         b.items.map((n) => (set.has(n.id) ? moved(n, d) : n)),
-        'Nudge',
+        '微移',
       )
     })
     return
@@ -602,7 +602,7 @@ export function pasteText(text: string, format = 'Auto') {
     )
     b.commit(
       [...b.items, ...items],
-      'Paste ' + format,
+      '粘贴' + title(format),
       items.map((i) => i.id),
     )
     b.fit(items)
@@ -614,7 +614,7 @@ export function pasteText(text: string, format = 'Auto') {
     const items = [...b.items, ...added]
     b.commit(
       parent ? layoutMind(items, parent) : items,
-      'Paste mind map',
+      '粘贴思维导图',
       added.map((i) => i.id),
     )
     b.fit()
@@ -626,14 +626,14 @@ export function pasteText(text: string, format = 'Auto') {
       if (items.length) {
         b.commit(
           [...b.items, ...items],
-          'Paste Mermaid',
+          '粘贴 Mermaid 图表',
           items.map((i) => i.id),
         )
         b.fit(items)
         return
       }
     } catch {
-      b.toast('Could not convert diagram. Pasted as text.')
+      b.toast('无法转换图表，已按文本粘贴。')
     }
   }
   const parsed = parseTable(text)
@@ -653,7 +653,7 @@ export function pasteText(text: string, format = 'Auto') {
     const width = Math.max(dest[0].length, c + cells[0].length),
       height = Math.max(dest.length, r + cells.length)
     if (b.current.erDomain && width > 2) {
-      b.toast('ER tables use two columns: field and type')
+      b.toast('ER 表格需要两列，分别为字段和类型。')
       return
     }
     const next = Array.from({ length: height }, (_, y) =>

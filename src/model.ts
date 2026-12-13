@@ -43,7 +43,7 @@ export function create(type: Kind, p: Point, init: Partial<Item> = {}): Item {
       })
       break
     case 'mind':
-      Object.assign(base, { w: 152, h: 72, text: 'Mind map', fill: '#2c3743', weight: 0, radius: 6, fontSize: 26 })
+      Object.assign(base, { w: 152, h: 72, text: '思维导图', fill: '#2c3743', weight: 0, radius: 6, fontSize: 26 })
       break
     case 'button':
       Object.assign(base, { fill: '#505d6b', weight: 0, fontSize: 18, radius: 4 })

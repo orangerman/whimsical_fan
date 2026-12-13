@@ -93,7 +93,7 @@ export function finishEdit(el: HTMLDivElement, edit: Edit, cancel = false) {
   } else if (!text && i.type === 'text') {
     board.commit(
       board.items.filter((n) => n.id !== i.id && n.a?.id !== i.id && n.b?.id !== i.id),
-      'Remove empty text',
+      '移除空文本',
       [],
     )
   } else {
@@ -117,7 +117,7 @@ export function finishEdit(el: HTMLDivElement, edit: Edit, cancel = false) {
       patch.fontSize = clamp(Math.floor(fit), 14, Math.max(26, i.fontSize))
       patch.h = Math.max(i.h, Math.ceil((text.length * patch.fontSize * 0.8) / width) * patch.fontSize * 1.32 + 28)
     } else if (i.type === 'card') patch.h = Math.max(108, el.scrollHeight + 32)
-    if (i.text !== text || i.html !== html) board.patch(patch, [i.id], 'Edit text')
+    if (i.text !== text || i.html !== html) board.patch(patch, [i.id], '编辑文本')
   }
   board.render()
 }
@@ -171,8 +171,8 @@ export function Editor({ edit, item: i }: { edit: Edit; item: Item }) {
         contentEditable
         suppressContentEditableWarning
         role="textbox"
-        aria-label="Edit text"
-        data-placeholder={i.type === 'card' ? 'Card title' : 'Add text'}
+        aria-label="编辑文本"
+        data-placeholder={i.type === 'card' ? '卡片标题' : '添加文本'}
         spellCheck={board.spellcheck && i.type !== 'code'}
         style={{ fontFamily: i.type === 'code' ? 'monospace' : undefined }}
         onBlur={(e) => finishEdit(e.currentTarget, edit)}
