@@ -341,7 +341,7 @@ class Workspace {
         const last = linked || localStorage.getItem('board.lastFolder')
         const name = last && this.folders.includes(last) ? last : this.folders[0]
         await this.switchFolder({ name, remote: true }, linked === name)
-        if (linked || last !== name || b.revision) return
+        if (last !== name || b.revision) return
         const fileKey = lastFileKey(name)
         const file = localStorage.getItem(fileKey)
         if (!file) return

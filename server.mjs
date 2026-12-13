@@ -1,5 +1,4 @@
 import { createServer } from 'node:http'
-import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
 import express from 'express'
 import { WebSocketServer, WebSocket } from 'ws'
@@ -8,6 +7,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { z } from 'zod'
 import { kinds } from './src/catalog.ts'
+import { staticRoutes } from './assets.mjs'
 import { workspaceRoutes, validName } from './workspaces.mjs'
 import { bugTools, dispatchBug } from './bugs.mjs'
 import { join } from 'node:path'
@@ -394,7 +394,7 @@ async function serve() {
     const { createServer } = await import('vite')
     const vite = await createServer({ server: { middlewareMode: true, hmr: false }, appType: 'spa' })
     app.use(vite.middlewares)
-  } else app.use(express.static(fileURLToPath(new URL('./dist', import.meta.url))))
+  } else app.use(await staticRoutes(import.meta.dirname))
   for (const address of new Set([host, lan].filter(Boolean))) {
     const http = createServer(app)
     servers.push(http)
