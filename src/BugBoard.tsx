@@ -23,11 +23,11 @@ import {
   Trash2,
   Sparkles,
   X,
-  Paperclip,
   RotateCcw,
   SlidersHorizontal,
 } from 'lucide-react'
 import './bugs.css'
+import { BugAttachments } from './BugAttachments.tsx'
 import { BugBoardRename } from './Chrome.tsx'
 import { board as canvas } from './board.ts'
 import { workspace, type BugBoardInfo } from './workspace.ts'
@@ -150,14 +150,7 @@ function Detail({ bug }: { bug: Bug }) {
         <Payload name="请求参数" value={bug.request} />
         <Payload name="返回参数" value={bug.response} code={bug.statusCode} />
       </div>
-      <div className="bug-attachments">
-        {bug.attachments.map(({ name, data }, i) => (
-          <a className="attachment" key={i} href={data} download={name}>
-            {data.startsWith('data:image/') ? <img src={data} alt={name} /> : <Paperclip />}
-            {name}
-          </a>
-        ))}
-      </div>
+      <BugAttachments files={bug.attachments} />
       <div className="bug-activity">
         <h3 className="bug-line">
           <Sparkles />
@@ -417,21 +410,13 @@ function Editor({
           />
         </span>
       </label>
-      {files.map((file, i) => (
-        <div key={i} className="bug-line">
-          {file.name}
-          <button
-            type="button"
-            aria-label="移除附件"
-            onClick={() => {
-              replaceFiles(currentFiles.current.filter((_, n) => n !== i))
-              setError('')
-            }}
-          >
-            <X />
-          </button>
-        </div>
-      ))}
+      <BugAttachments
+        files={files}
+        remove={(index) => {
+          replaceFiles(currentFiles.current.filter((_, n) => n !== index))
+          setError('')
+        }}
+      />
       <div className="report-actions">
         {message && <p role="alert">{message}</p>}
         <label>

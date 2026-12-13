@@ -484,15 +484,138 @@
 .light .payload :is(.hljs-number, .hljs-string) {
   color: #984800;
 }
-.bugs .attachment {
-  display: flex;
-  flex-wrap: wrap;
-  margin: 10px 0;
+.bug-attachments {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
 }
-.attachment img {
+.bug-detail .bug-attachments {
+  margin-block: 12px;
+}
+.attachment {
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+.attachment a:first-child,
+.attachment span {
+  flex: 1;
+  min-width: 0;
+}
+.attachment span {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  white-space: normal;
+  overflow: hidden;
+}
+.attachment a,
+.preview-tools a {
+  white-space: nowrap;
+  font-size: 14px;
+  text-decoration: none;
+}
+.attachment a:hover,
+.preview-tools a:hover {
+  text-decoration: underline;
+}
+.attachment-thumb {
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  cursor: zoom-in;
+  background: var(--field);
+  border: 1px solid var(--line);
+  scroll-margin-block: 60px;
+}
+.attachment-thumb:hover {
+  border-color: var(--blue);
+}
+.attachment-thumb img {
   width: 100%;
   max-height: 280px;
   object-fit: contain;
+}
+.report .attachment-thumb {
+  width: 92px;
+  height: 62px;
+  scroll-margin-bottom: 160px;
+}
+.report .attachment-thumb img {
+  height: 100%;
+}
+.bug-preview {
+  width: 96vw;
+  height: 94dvh;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--header);
+  color: var(--fg);
+  overflow: hidden;
+}
+.bug-preview[open] {
+  display: flex;
+  flex-direction: column;
+}
+.bug-preview::backdrop {
+  background: #050a12aa;
+}
+.preview-tools {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.preview-tools .bug-line {
+  gap: 3px;
+  white-space: nowrap;
+}
+.preview-tools strong {
+  flex: 1;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.preview-tools button {
+  min-height: 34px;
+  min-width: 34px;
+}
+.preview-tools button[aria-disabled='true'] {
+  cursor: default;
+  background: transparent;
+  opacity: 0.45;
+}
+.preview-tools .preview-scale {
+  min-width: 54px;
+}
+.preview-viewport {
+  display: flex;
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: var(--canvas);
+}
+.preview-viewport img,
+.preview-viewport p {
+  margin: auto;
+  flex: none;
+}
+.preview-viewport img.fit {
+  max-width: 100%;
+  max-height: 100%;
+}
+@media (max-width: 620px) {
+  .preview-tools {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px;
+  }
+  .preview-zoom {
+    order: 1;
+    width: 100%;
+    justify-content: center;
+  }
 }
 .activity {
   border-left: 1px solid var(--border);
