@@ -156,6 +156,9 @@ export function validate(items: Item[]) {
     }
   }
 }
+export function inContainer(item: Item, container: Item) {
+  return item.type !== 'connector' && item.w <= container.w && item.h <= container.h && contains(container, center(item))
+}
 export function expand(items: Item[], ids: string[], includeContainers = true) {
   const set = new Set(ids)
   const children = new Map<string, string[]>()
@@ -168,7 +171,7 @@ export function expand(items: Item[], ids: string[], includeContainers = true) {
     const containers = items.filter((i) => isContainer(i.type) && set.has(i.id))
     for (const c of containers)
       for (const i of items)
-        if (i.type !== 'connector' && contains(c, center(i)) && i.w <= c.w && i.h <= c.h) set.add(i.id)
+        if (inContainer(i, c)) set.add(i.id)
   }
   for (const id of set) for (const child of children.get(id) || []) set.add(child)
   for (const i of items) if (i.a?.id && i.b?.id && set.has(i.a.id) && set.has(i.b.id)) set.add(i.id)

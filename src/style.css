@@ -465,7 +465,8 @@ aside {
   height: auto;
   padding-block: 5px;
 }
-.board-file .row small {
+.board-file .row small,
+.object-result small {
   display: block;
   color: var(--sub);
   font-size: 12px;
@@ -1168,6 +1169,16 @@ aside strong,
 }
 .results {
   max-height: 60vh;
+}
+.row.object-result {
+  height: auto;
+  padding-block: 7px;
+  line-height: 1.45;
+}
+.object-result mark {
+  background: #ffdf7540;
+  color: #ffe599;
+  border-radius: 3px;
 }
 .minimap {
   bottom: 52px;

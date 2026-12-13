@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { board as b, type CardDraft } from './board.ts'
 import { workspace, boardLabel, extension, type BugBoardInfo } from './workspace.ts'
@@ -18,10 +18,11 @@ import {
   type Kind,
 } from './catalog.ts'
 import { commands, copyText, pasteText, pick, run, shortcut } from './commands.ts'
-import { itemBox, sceneBox } from './geometry.ts'
+import { cellBox, itemBox, sceneBox } from './geometry.ts'
 import { clearGhost, follow, setLink } from './gesture.ts'
 import { Btn, Glyph, IconList } from './icons.tsx'
 import { ActionList, Colors, Row, TableMenu } from './Selection.tsx'
+import { searchItems, type SearchResult } from './search.ts'
 import { clamp, type Item } from './types.ts'
 
 function PanelHead({ close }: { close: () => void }) {
@@ -717,23 +718,51 @@ function Zoom() {
     </>
   )
 }
+function highlight(text: string, term: string) {
+  const index = term ? text.toLowerCase().indexOf(term) : -1
+  if (index < 0) return text
+  const end = index + term.length
+  return (
+    <>
+      {text.slice(0, index)}
+      <mark>{text.slice(index, end)}</mark>
+      {text.slice(end)}
+    </>
+  )
+}
+function showClippedMatch({ item, cell, field, text }: SearchResult) {
+  if (!cell && !field) return
+  const target = cell ? `[data-cell="${cell}"]` : field === '标签' ? '.card' : '.card small'
+  // Offscreen objects may only mount after the viewport moves.
+  requestAnimationFrame(() => {
+    if (b.current !== item) return
+    const el = document.querySelector(`[data-id="${CSS.escape(item.id)}"] ${target}`)
+    if (el && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight)) b.toast(text)
+  })
+}
 function Finder({ search }: { search: boolean }) {
   const [query, set] = useState(''),
     [pos, focus] = useState(0),
     [all, show] = useState(search)
-  const q = query.toLowerCase()
-  const results = search
-    ? b.shown
-        .filter((n) => [n.text, n.type, title(n.type), n.details, n.cells?.flat().join(' ')].join(' ').toLowerCase().includes(q))
-        .map((n) => n.id)
-    : commands.filter((k) => matchesTool(k, q))
-  function choose(k: string) {
-    if (search) {
-      const i = b.index.get(k)!
-      b.select([k])
-      b.fit([i], 120, 1.3)
-      b.toggle('search')
-    } else run(k)
+  const items = b.shown
+  const term = query.trim().toLowerCase()
+  const results = useMemo(
+    () => (search ? searchItems(items, query) : commands.filter((k) => matchesTool(k, query))),
+    [search, items, query],
+  )
+  useEffect(() => {
+    document.querySelector('.finder .row.chosen')?.scrollIntoView({ block: 'nearest' })
+  }, [pos, results])
+  function choose(result: string | SearchResult) {
+    if (typeof result === 'string') return run(result)
+    const { item, cell } = result
+    b.select([item.id])
+    if (cell) {
+      b.cell = cell
+      b.focus(cellBox(item, cell), 120, 1.3)
+    } else b.fit([item], 120, 1.3)
+    b.close()
+    showClippedMatch(result)
   }
   return (
     <div className="finder surface">
@@ -760,9 +789,7 @@ function Finder({ search }: { search: boolean }) {
             }
             if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
               e.preventDefault()
-              const k = clamp(pos + (e.key === 'ArrowDown' ? 1 : -1), 0, results.length - 1)
-              focus(k)
-              document.querySelectorAll('.finder .row')[k]?.scrollIntoView({ block: 'nearest' })
+              focus(clamp(pos + (e.key === 'ArrowDown' ? 1 : -1), 0, results.length - 1))
             }
           }}
         />
@@ -774,17 +801,22 @@ function Finder({ search }: { search: boolean }) {
       </div>
       {(query || all) && (
         <div className="results scroller">
-          {results.slice(0, 500).map((k, i) => {
-            const node = search ? b.index.get(k) : undefined
+          {results.map((result, i) => {
+            if (typeof result === 'string')
+              return <Row key={result} name={result} icon={result} active={i === pos} onClick={() => choose(result)} />
             return (
-              <Row
-                key={k}
-                name={node?.text || node?.type || k}
-                raw={!!node?.text}
-                active={i === pos}
-                icon={node?.type || k}
-                onClick={() => choose(k)}
-              />
+              <button
+                type="button"
+                key={result.item.id}
+                className={'row object-result' + (i === pos ? ' chosen' : '')}
+                onClick={() => choose(result)}
+              >
+                <Glyph name={result.item.type} size={17} />
+                <span>
+                  {highlight(result.text, term)}
+                  {result.context && <small>{result.context}</small>}
+                </span>
+              </button>
             )
           })}
           {!results.length && <p>没有匹配结果</p>}

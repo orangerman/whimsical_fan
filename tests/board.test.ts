@@ -7,6 +7,7 @@ import { cardTitleLines, connect, copies, create, dropMind, expand, quickAdd, re
 import { anchor, attach, endpoints, indexItems, mindBranchPath, route } from '../src/geometry.ts'
 import { asMind, mermaid, toMermaid } from '../src/convert.ts'
 import { convertEntity } from '../src/er.ts'
+import { searchItems } from '../src/search.ts'
 import { parseTable, updateTable } from '../src/table.ts'
 
 const at = { x: 10, y: 10 }
@@ -134,6 +135,47 @@ test('Connected copies keep their own endpoints and removals only cascade within
   assert.deepEqual(endpoints(copy[2], indexItems(copy)).a, anchor(copy[0], 'right'))
   assert.equal(removeItems([a, b, link, ...copy], [a.id]).length, 4)
   assert.ok(route(link, indexItems([a, b])).length >= 3)
+})
+test('Board search distinguishes tables by their headers and targets the first matching cell per table', () => {
+  const headers = ['状态', '进度', '负责人']
+  const tables = headers.map((header) =>
+    create('table', at, { cells: parseTable('模块\t' + header + '\n网关\tA\n网关\tB') }),
+  )
+  const results = searchItems(tables, '网关')
+  assert.equal(results.length, 3)
+  results.forEach((result, index) => {
+    assert.equal(result.item, tables[index])
+    assert.deepEqual(result.cell, [1, 0])
+    assert.match(result.text, /网关/)
+    assert.ok(result.context.includes('表格') && result.context.includes(headers[index]))
+  })
+  assert.deepEqual(searchItems(tables, '负责人')[0].cell, [0, 1])
+  assert.equal(searchItems(tables, 'TABLE')[0].cell, undefined)
+  assert.equal(searchItems(tables, '网关 A').length, 3)
+})
+test('Board search keeps late matches and their column headings in the preview', () => {
+  const headers = Array.from({ length: 15 }, (_, i) => '测试列' + i)
+  const row = headers.map(() => '内容')
+  const table = create('table', at, { cells: [[...headers, '项目说明'], [...row, '转发代理']] })
+  const [result] = searchItems([table], '代理')
+  assert.deepEqual(result.cell, [1, 15])
+  assert.match(result.text, /^….*转发代理/)
+  assert.match(result.context, /项目说明/)
+})
+test('Board search shows the matching card tag or description and its innermost section', () => {
+  const outer = create('section', at, { text: '项目', w: 800, h: 600 })
+  const inner = create('section', at, { text: '发版' })
+  const card = create('card', at, { tags: ['待审核'] })
+  const [result] = searchItems([outer, inner, card], '审核')
+  assert.equal(result.item, card)
+  assert.equal(result.text, '待审核')
+  assert.match(result.context, /卡片.*标签.*发版/)
+  const named = create('card', at, { text: '清单', tags: ['开发', 'QA'], details: '周五上线' })
+  assert.equal(searchItems([named], 'qa')[0].text, 'QA')
+  const [description] = searchItems([named], '上线')
+  assert.equal(description.text, '周五上线')
+  assert.match(description.context, /清单/)
+  assert.equal(searchItems([named], '待审核').length, 0)
 })
 test('Resorting and inserting table rows preserve cell styles and connections', () => {
   const cells = parseTable('|a|b|\n|:-|--:|\n|z|2|\n|d|3|')
