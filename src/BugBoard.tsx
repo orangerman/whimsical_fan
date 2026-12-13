@@ -47,6 +47,8 @@ import { boardStatuses, bugSearchTerm, matchesBug, report as reportSchema } from
 
 const inboxOrder: BoardStatus[] = ['blocked', 'working', 'pending', 'done']
 const pageSize = 5
+const defaultPriority = 'P2'
+const priorityOptions = priorities.map(p => <option key={p}>{p}</option>)
 const descriptions = {
   description: '问题描述',
   steps: '复现步骤',
@@ -437,10 +439,8 @@ function ReportDialog({
         <label>
           优先级
           <TriangleAlert />
-          <select name="priority" defaultValue={bug?.priority || 'P2'}>
-            {priorities.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
+          <select name="priority" defaultValue={bug?.priority || defaultPriority}>
+            {priorityOptions}
           </select>
         </label>
         <button className="report-cancel" type="button" onClick={requestClose} disabled={busy}>取消</button>
@@ -589,6 +589,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
   const [dragging, setDragging] = useState<BoardStatus>()
   const [quick, setQuick] = useState('')
   const [title, setTitle] = useState('')
+  const [quickPriority, setQuickPriority] = useState(defaultPriority)
   const drafts = useRef(new Map<number, Reply>())
   const [autoPick, setAutoPick] = useState(saved?.autoPick ?? true)
   const [wide, setWide] = useState(false)
@@ -814,6 +815,11 @@ export default function BugBoard({ project, board }: { project: string; board: B
     setCollapsed(items => items.filter(s => s !== 'pending'))
     setQuick(current => current || Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'))
   }
+  function resetQuick() {
+    setQuick('')
+    setTitle('')
+    setQuickPriority(defaultPriority)
+  }
   function moveColumn(target: Status) {
     if (!dragging || dragging === target || target === 'archived') return
     const next = columns.filter(status => status !== dragging)
@@ -940,10 +946,7 @@ export default function BugBoard({ project, board }: { project: string; board: B
         fold(folded.filter(s => s !== saved.status))
         if (action === 'reply') canvas.toast(`问题 #${saved.id} 已重新排队`)
       }
-      if (action === 'quick') {
-        setQuick('')
-        setTitle('')
-      }
+      if (action === 'quick') resetQuick()
       if (action === 'reply') drafts.current.delete(saved.id)
       if (action !== 'quick') {
         setDetail(undefined)
@@ -1072,7 +1075,8 @@ export default function BugBoard({ project, board }: { project: string; board: B
                             e.preventDefault()
                             if (!title.trim() || busy) return
                             const reporter = localStorage.getItem('bug.reporter') || '匿名'
-                            void save({ submission: quick, report: { title: title.trim(), reporter } }, 'quick')
+                            const report = { title: title.trim(), reporter, priority: quickPriority }
+                            void save({ submission: quick, report }, 'quick')
                           }}>
                             <input autoFocus disabled={busy} value={title} maxLength={160} aria-label="问题标题"
                               placeholder="问题标题" onChange={e => setTitle(e.target.value)}
@@ -1080,8 +1084,12 @@ export default function BugBoard({ project, board }: { project: string; board: B
                                 if (e.key === 'Escape' && !composing(e) && !busy) setQuick('')
                               }} />
                             <div className="bug-line">
-                              <Priority value="P2" /><span className="spacer" />
-                              <button type="button" disabled={busy} onClick={() => { setQuick(''); setTitle('') }}>取消</button>
+                              <select name="priority" aria-label="优先级" className={'bug-priority ' + quickPriority}
+                                disabled={busy} value={quickPriority} onChange={e => setQuickPriority(e.target.value)}>
+                                {priorityOptions}
+                              </select>
+                              <span className="spacer" />
+                              <button type="button" disabled={busy} onClick={resetQuick}>取消</button>
                               <button className="primary" disabled={busy || !title.trim()}>添加<CornerDownLeft /></button>
                             </div>
                           </form>
