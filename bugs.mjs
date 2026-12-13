@@ -243,9 +243,10 @@ export function bugRoutes(router) {
   const root = '/:folder/bugs'
   const collection = root + '/boards'
   const scoped = collection + '/:bugBoard'
+  const boardName = z.string().trim().min(1).max(80)
   router.get(collection, (req, res) => res.json(database(res.locals.folder, boards)))
   router.post(collection, express.json({ limit: '4kb' }), (req, res) => {
-    const name = z.string().trim().min(1).max(80).safeParse(req.body?.name)
+    const name = boardName.safeParse(req.body?.name)
     if (!name.success) return res.sendStatus(400)
     const created = database(res.locals.folder, (db) =>
       db
@@ -260,6 +261,19 @@ export function bugRoutes(router) {
     if (!parsed.success) return res.sendStatus(400)
     res.locals.board = parsed.data
     next()
+  })
+  router.patch(scoped, express.json({ limit: '4kb' }), (req, res) => {
+    const name = boardName.safeParse(req.body?.name)
+    if (!name.success) return res.sendStatus(400)
+    const { folder, board } = res.locals
+    const renamed = database(folder, (db) => {
+      const row = db.prepare('UPDATE OR IGNORE bug_boards SET name=? WHERE id=? RETURNING id,name')
+        .get(name.data, board)
+      if (!row) checkBoard(db, board)
+      return row
+    })
+    if (!renamed) return res.sendStatus(409)
+    res.json(renamed)
   })
   router.delete(scoped, (req, res) => {
     const deleted = database(res.locals.folder, (db) =>

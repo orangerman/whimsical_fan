@@ -107,6 +107,32 @@ test('Bug queue isolates projects and rejects stale reports, competing claims an
   assert.equal(reopened.history.length, 7)
 })
 
+test('Renaming a bug board preserves its ID, reports, attachments and current claim', async (t) => {
+  const { url, headers, call } = await fixture(t)
+  const boards = url + '/boards'
+  const scope = boards + '/1'
+  const rename = (name: string) =>
+    fetch(scope, { method: 'PATCH', headers, body: JSON.stringify({ name }) })
+  const report = { title: '订单', attachments: [{ name: 'test.log', data: 'data:text/plain;base64,YQ==' }] }
+  const bug = await (await fetch(scope, { method: 'POST', headers, body: JSON.stringify({ report }) })).json()
+  const claim = call('claim_bug', { board: 1, id: bug.id, version: bug.version, session: 'dev' })
+  const other = await (await fetch(boards, { method: 'POST', headers, body: JSON.stringify({ name: '支付' }) })).json()
+
+  assert.equal((await fetch(scope, { method: 'PATCH' })).status, 401)
+  assert.equal((await rename('  ')).status, 400)
+  assert.equal((await rename('长'.repeat(81))).status, 400)
+  assert.equal((await rename(' 支付 ')).status, 409)
+  const renamed = { id: 1, name: '订单回归' }
+  assert.deepEqual(await (await rename(' 订单回归 ')).json(), renamed)
+  assert.deepEqual(await (await rename(renamed.name)).json(), renamed)
+  assert.deepEqual(await (await fetch(boards, { headers })).json(), [renamed, other])
+  const detail = await (await fetch(scope + '/' + bug.id, { headers })).json()
+  assert.deepEqual(detail.attachments, report.attachments)
+  assert.deepEqual(call('get_bug', { board: 1, id: bug.id }), claim)
+  await fetch(scope, { method: 'DELETE', headers })
+  assert.equal((await rename('已删除')).status, 404)
+})
+
 test('Project boards migrate existing reports and isolate web and MCP operations, including deletion', async (t) => {
   const { folder, url, headers, call, list } = await fixture(t)
   const report = { title: '支付失败', reporter: '小林', priority: 'P1' }

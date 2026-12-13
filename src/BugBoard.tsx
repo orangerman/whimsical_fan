@@ -685,7 +685,9 @@ export default function BugBoard({ project, board }: { project: string; board: B
           <ArrowLeft />
         </button>
         <span>Bug 看板　/</span>
-        <strong title={board.name}>{board.name}</strong>
+        <strong title={board.name + '（双击重命名）'} onDoubleClick={() => workspace.renameBugBoard(board)}>
+          {board.name}
+        </strong>
         <div className="spacer" />
         <button className="worker" onClick={() => showHelp(!help)} aria-expanded={help}>
           <i className={workers.length ? 'live' : ''} />

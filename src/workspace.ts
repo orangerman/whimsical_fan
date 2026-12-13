@@ -7,7 +7,7 @@ import type { Scene } from './types.ts'
 export const extension = '.board.json'
 type BoardDocument = { scene: Scene; mode: Mode; slides: string[] }
 type Folder = FileSystemDirectoryHandle | { name: string; remote: true }
-type BoardAction = { kind: 'create' | 'copy'; name: string } | { kind: 'delete'; name: string; folder: string }
+type BoardAction = { kind: 'create' | 'copy' | 'rename'; name: string } | { kind: 'delete'; name: string; folder: string }
 export type BoardRequest = BoardAction & { bugs?: boolean; finish: (value?: string) => void }
 export type BugBoardInfo = { id: number; name: string }
 type BoardFile = { handle: FileSystemFileHandle | { name: string; folder: string }; contents: string }
@@ -237,8 +237,10 @@ class Workspace {
     const folder = this.folder
     if (!folder || !('remote' in folder)) return
     this.bugBoards = await (await remote.request([folder.name, 'bugs', 'boards'])).json()
-    if (this.bugBoard && !this.bugBoards.some(item => item.id === this.bugBoard?.id))
-      this.showBugs(this.bugBoards[0])
+    if (this.bugBoard) {
+      this.bugBoard = this.bugBoards.find(item => item.id === this.bugBoard?.id)
+      if (!this.bugBoard) this.showBugs(this.bugBoards[0])
+    }
   }
 
   showBugs(target?: BugBoardInfo) {
@@ -269,6 +271,21 @@ class Workspace {
       const created = await result.json()
       this.bugBoards = [...this.bugBoards, created]
       this.showBugs(created)
+    })
+  }
+
+  renameBugBoard(item: BugBoardInfo) {
+    return this.run(async () => {
+      const name = await this.ask({ kind: 'rename', name: item.name }, true)
+      if (!name || name === item.name) return
+      const result = await remote.request([this.folder!.name, 'bugs', 'boards', String(item.id)], {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      })
+      const renamed: BugBoardInfo = await result.json()
+      this.bugBoards = this.bugBoards.map(other => other.id === item.id ? renamed : other)
+      if (this.bugBoard?.id === item.id) this.bugBoard = renamed
     })
   }
 
