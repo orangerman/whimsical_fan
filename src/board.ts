@@ -240,13 +240,15 @@ export class Board {
     this.render()
   }
   reveal(i: Item) {
-    const b = itemBox(i, this.index)
+    this.revealBox(itemBox(i, this.index), { left: 68, top: 84, right: 16, bottom: 44 })
+  }
+  private revealBox(b: Box, inset = { left: 0, top: 0, right: 0, bottom: 0 }) {
     const p = this.screen(b)
     if (
-      p.x < 68 ||
-      p.y < 84 ||
-      p.x + b.w * this.view.z > this.width - 16 ||
-      p.y + b.h * this.view.z > this.height - 44
+      p.x < inset.left ||
+      p.y < inset.top ||
+      p.x + b.w * this.view.z > this.width - inset.right ||
+      p.y + b.h * this.view.z > this.height - inset.bottom
     ) {
       this.focus(b, 96, this.view.z)
     }
@@ -466,8 +468,11 @@ export class Board {
     )
   }
   arrange(action: string) {
-    if (action === 'auto') this.commit(autoLayout(this.items, this.selection), 'Auto layout')
-    else this.commit(arrange(this.items, this.selection, action), action)
+    if (action === 'auto') {
+      const previous = this.items
+      this.commit(autoLayout(previous, this.selection), 'Auto layout')
+      if (this.items !== previous && this.selection.length) this.revealBox(this.box)
+    } else this.commit(arrange(this.items, this.selection, action), action)
     this.menu = undefined
     this.render()
   }

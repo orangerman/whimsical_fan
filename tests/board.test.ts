@@ -196,6 +196,44 @@ test('Zoom around a fixed pointer keeps its canvas coordinate', () => {
   assert.deepEqual(b.world(point), point)
 })
 
+test('Auto layout keeps the selected notes in view without fitting unrelated content', () => {
+  const b = new Board()
+  b.width = 1456
+  b.height = 830
+  const notes = ['沟通', '排期', '设计', '交付'].map((text, k) =>
+    create('note', { x: 720 + k * 312, y: 420 }, { text }),
+  )
+  const ids = notes.map((note) => note.id)
+  const other = create('note', { x: 10000, y: 420 })
+  b.commit([...notes, other], 'Paste', ids)
+  b.fit(notes)
+
+  b.arrange('auto')
+
+  assert.deepEqual(b.selection, ids)
+  const box = b.box
+  const topLeft = b.screen(box)
+  const bottomRight = b.screen({ x: box.x + box.w, y: box.y + box.h })
+  assert.ok(topLeft.x >= 0 && topLeft.y >= 0)
+  assert.ok(bottomRight.x <= b.width && bottomRight.y <= b.height)
+  assert.ok(b.screen(other).x > b.width)
+})
+
+test('Auto layout preserves pan and zoom when the result fits near the canvas edge', () => {
+  const b = new Board()
+  b.width = 1456
+  b.height = 830
+  const notes = [720, 1032].map((x) => create('note', { x, y: 420 }))
+  b.commit(notes, 'Paste', notes.map((note) => note.id))
+  b.fit(notes)
+  b.zoom(1)
+  const before = { ...b.view }
+
+  b.arrange('auto')
+
+  assert.deepEqual(b.view, before)
+})
+
 test('Instances follow source edits and preserve local text until reset', () => {
   const b = new Board()
   b.add(create('button', at, { id: 'source' }), false)
